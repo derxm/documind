@@ -24,6 +24,7 @@ import { categoryColors, DEFAULT_CATEGORY_COLOR, formatDate } from './studyNotes
 export function NoteCard({ note, onOpen, onEdit, onDelete, onCopy, onToggleFavorite }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef(null);
+  const actionButtonRef = useRef(null);
   const colors = categoryColors[note.category] || DEFAULT_CATEGORY_COLOR;
 
   // Close menu on outside click
@@ -32,8 +33,18 @@ export function NoteCard({ note, onOpen, onEdit, onDelete, onCopy, onToggleFavor
     const handle = (e) => {
       if (menuRef.current && !menuRef.current.contains(e.target)) setMenuOpen(false);
     };
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setMenuOpen(false);
+        actionButtonRef.current?.focus();
+      }
+    };
     document.addEventListener('mousedown', handle);
-    return () => document.removeEventListener('mousedown', handle);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handle);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
   }, [menuOpen]);
 
   return (
@@ -56,10 +67,11 @@ export function NoteCard({ note, onOpen, onEdit, onDelete, onCopy, onToggleFavor
           <div className="flex items-center gap-1 shrink-0">
             {/* Favorite toggle */}
             <button
+              type="button"
               onClick={() => onToggleFavorite(note.id)}
               aria-label={note.isFavorite ? `Remove ${note.title} from favorites` : `Add ${note.title} to favorites`}
               aria-pressed={note.isFavorite}
-              className={`p-1.5 rounded-lg transition-colors ${
+              className={`p-1.5 rounded-lg transition-colors focus:opacity-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                 note.isFavorite
                   ? 'text-rose-500 hover:text-rose-600 hover:bg-rose-50'
                   : 'text-text-muted hover:text-rose-500 hover:bg-rose-50 opacity-0 group-hover:opacity-100'
@@ -71,16 +83,18 @@ export function NoteCard({ note, onOpen, onEdit, onDelete, onCopy, onToggleFavor
             {/* More actions menu */}
             <div ref={menuRef} className="relative">
               <button
+                ref={actionButtonRef}
+                type="button"
                 onClick={() => setMenuOpen((v) => !v)}
                 aria-label={`More actions for ${note.title}`}
                 aria-expanded={menuOpen}
+                aria-controls={`note-menu-${note.id}`}
                 className="p-1.5 rounded-lg text-text-muted hover:text-text-primary hover:bg-background transition-colors opacity-0 group-hover:opacity-100 focus:opacity-100 focus:outline-none focus:ring-2 focus:ring-accent"
               >
                 <MoreHorizontal className="h-3.5 w-3.5" />
               </button>
 
-              {menuOpen && (
-                <div className="absolute right-0 top-8 w-44 bg-surface rounded-xl border border-border shadow-dropdown py-1.5 z-30 animate-in fade-in-0 zoom-in-95 duration-100">
+              <div id={`note-menu-${note.id}`} hidden={!menuOpen} className="absolute right-0 top-8 w-44 bg-surface rounded-xl border border-border shadow-dropdown py-1.5 z-30 animate-in fade-in-0 zoom-in-95 duration-100">
                   <button
                     onClick={() => { setMenuOpen(false); onOpen(note); }}
                     className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-text-primary hover:bg-background hover:text-accent transition-colors"
@@ -106,8 +120,7 @@ export function NoteCard({ note, onOpen, onEdit, onDelete, onCopy, onToggleFavor
                   >
                     <Trash2 className="h-3.5 w-3.5" />Delete
                   </button>
-                </div>
-              )}
+              </div>
             </div>
           </div>
         </div>

@@ -6,10 +6,10 @@ import { useToast } from '../../../hooks/useToast';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-function FieldError({ msg }) {
+function FieldError({ id, msg }) {
   if (!msg) return null;
   return (
-    <p className="mt-1.5 flex items-center gap-1 text-xs text-red-600 font-medium">
+    <p id={id} className="mt-1.5 flex items-center gap-1 text-xs text-red-600 font-medium">
       <AlertCircle className="h-3.5 w-3.5 shrink-0" />{msg}
     </p>
   );
@@ -103,13 +103,15 @@ export function ProfileSettings({ profile, onSave }) {
               <input
                 id="profile-name"
                 type="text"
+                required
                 value={form.name}
                 onChange={set('name')}
                 maxLength={80}
+                aria-describedby={errors.name ? 'profile-name-error' : undefined}
                 aria-invalid={Boolean(errors.name)}
                 className={`${inputBase} ${errors.name ? inputErr : inputNormal}`}
               />
-              <FieldError msg={errors.name} />
+              <FieldError id="profile-name-error" msg={errors.name} />
             </div>
 
             <div>
@@ -119,13 +121,15 @@ export function ProfileSettings({ profile, onSave }) {
               <input
                 id="profile-username"
                 type="text"
+                required
                 value={form.username}
                 onChange={set('username')}
                 maxLength={40}
+                aria-describedby={errors.username ? 'profile-username-error' : undefined}
                 aria-invalid={Boolean(errors.username)}
                 className={`${inputBase} ${errors.username ? inputErr : inputNormal}`}
               />
-              <FieldError msg={errors.username} />
+              <FieldError id="profile-username-error" msg={errors.username} />
             </div>
           </div>
 
@@ -137,13 +141,15 @@ export function ProfileSettings({ profile, onSave }) {
             <input
               id="profile-email"
               type="email"
+              required
               value={form.email}
               onChange={set('email')}
               maxLength={120}
+              aria-describedby={errors.email ? 'profile-email-error' : undefined}
               aria-invalid={Boolean(errors.email)}
               className={`${inputBase} ${errors.email ? inputErr : inputNormal}`}
             />
-            <FieldError msg={errors.email} />
+            <FieldError id="profile-email-error" msg={errors.email} />
           </div>
 
           {/* Bio */}

@@ -23,7 +23,7 @@ export function QuickActionCard({
   badgeVariant = 'accent',
 }) {
   return (
-    <Link to={to} className="group block focus:outline-none">
+    <Link to={to} className="group block rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2">
       <Card
         padding="md"
         hoverable

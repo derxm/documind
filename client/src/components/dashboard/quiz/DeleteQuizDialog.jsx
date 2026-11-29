@@ -1,26 +1,20 @@
-import React, { useEffect } from 'react';
+import React from 'react';
 import { AlertTriangle, Trash2, X } from 'lucide-react';
 import { Button } from '../../index';
+import { useDialogAccessibility } from '../../../hooks/useDialogAccessibility';
 
 export function DeleteQuizDialog({ isOpen, quiz, onConfirm, onClose }) {
-  useEffect(() => {
-    if (!isOpen) return;
-    const handle = (e) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', handle);
-    document.body.style.overflow = 'hidden';
-    return () => {
-      window.removeEventListener('keydown', handle);
-      document.body.style.overflow = '';
-    };
-  }, [isOpen, onClose]);
+  const dialogRef = useDialogAccessibility({ isOpen: isOpen && Boolean(quiz), onClose });
 
   if (!isOpen || !quiz) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="fixed inset-0 bg-primary/40 backdrop-blur-sm" onClick={onClose} aria-hidden="true" />
+    <div data-dialog-root className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div className="fixed inset-0 bg-primary/40 backdrop-blur-sm" aria-hidden="true" />
       <div
+        ref={dialogRef}
         role="dialog" aria-modal="true" aria-labelledby="del-quiz-title"
+        tabIndex={-1}
         className="relative w-full max-w-md bg-surface rounded-2xl border border-border shadow-2xl p-6 z-10 animate-in fade-in zoom-in-95 duration-150"
       >
         <button onClick={onClose} aria-label="Close" className="absolute top-4 right-4 p-1.5 text-text-secondary hover:text-primary hover:bg-background rounded-lg transition-colors">
@@ -43,7 +37,7 @@ export function DeleteQuizDialog({ isOpen, quiz, onConfirm, onClose }) {
         </div>
 
         <div className="flex items-center justify-end gap-3">
-          <Button variant="outline" size="md" onClick={onClose}>Cancel</Button>
+          <Button variant="outline" size="md" onClick={onClose} data-dialog-initial-focus>Cancel</Button>
           <button
             onClick={() => onConfirm(quiz.id)}
             className="inline-flex items-center justify-center font-medium transition-all duration-200 px-4 py-2 text-sm rounded-xl gap-2 bg-red-600 hover:bg-red-700 text-white shadow-subtle focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2"

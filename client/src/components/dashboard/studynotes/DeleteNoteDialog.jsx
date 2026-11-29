@@ -1,6 +1,7 @@
-import React, { useEffect } from 'react';
+import React from 'react';
 import { AlertTriangle, Trash2, X } from 'lucide-react';
 import { Button } from '../../index';
+import { useDialogAccessibility } from '../../../hooks/useDialogAccessibility';
 
 /**
  * Confirmation dialog before deleting a note.
@@ -12,26 +13,12 @@ import { Button } from '../../index';
  * @param {Function} props.onClose
  */
 export function DeleteNoteDialog({ isOpen, note, onConfirm, onClose }) {
-  useEffect(() => {
-    if (!isOpen) return;
-    const handle = (e) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', handle);
-    return () => window.removeEventListener('keydown', handle);
-  }, [isOpen, onClose]);
-
-  useEffect(() => {
-    if (isOpen) {
-      document.body.style.overflow = 'hidden';
-    } else {
-      document.body.style.overflow = '';
-    }
-    return () => { document.body.style.overflow = ''; };
-  }, [isOpen]);
+  const dialogRef = useDialogAccessibility({ isOpen: isOpen && Boolean(note), onClose });
 
   if (!isOpen || !note) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div data-dialog-root className="fixed inset-0 z-50 flex items-center justify-center p-4">
       {/* Backdrop */}
       <div
         className="fixed inset-0 bg-primary/40 backdrop-blur-sm transition-opacity"
@@ -41,12 +28,15 @@ export function DeleteNoteDialog({ isOpen, note, onConfirm, onClose }) {
 
       {/* Dialog */}
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="delete-note-title"
+        tabIndex={-1}
         className="relative w-full max-w-md bg-surface rounded-2xl border border-border shadow-2xl p-6 z-10 animate-in fade-in zoom-in-95 duration-150"
       >
         <button
+          type="button"
           onClick={onClose}
           aria-label="Close dialog"
           className="absolute top-4 right-4 p-1.5 text-text-secondary hover:text-primary hover:bg-background rounded-lg transition-colors"
@@ -79,7 +69,7 @@ export function DeleteNoteDialog({ isOpen, note, onConfirm, onClose }) {
         </div>
 
         <div className="flex items-center justify-end gap-3">
-          <Button variant="outline" size="md" onClick={onClose}>
+          <Button variant="outline" size="md" onClick={onClose} data-dialog-initial-focus>
             Cancel
           </Button>
           <button

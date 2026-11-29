@@ -23,11 +23,19 @@ export const Input = forwardRef(function Input(
     className = '',
     id,
     disabled,
+    'aria-describedby': ariaDescribedBy,
+    'aria-invalid': ariaInvalid,
     ...props
   },
   ref
 ) {
   const inputId = id || (label ? label.toLowerCase().replace(/\s+/g, '-') : undefined);
+  const errorId = inputId ? `${inputId}-error` : undefined;
+  const helperId = inputId ? `${inputId}-helper` : undefined;
+  const describedBy = [
+    ariaDescribedBy,
+    error ? errorId : helperText ? helperId : undefined,
+  ].filter(Boolean).join(' ') || undefined;
 
   const borderClasses = error
     ? 'border-red-300 focus:border-red-500 focus:ring-red-500/10'
@@ -55,6 +63,8 @@ export const Input = forwardRef(function Input(
           ref={ref}
           id={inputId}
           disabled={disabled}
+          aria-invalid={ariaInvalid ?? Boolean(error)}
+          aria-describedby={describedBy}
           className={`
             block w-full rounded-xl bg-surface border text-sm text-text-primary placeholder:text-text-secondary/60
             transition-all duration-200 ease-in-out
@@ -77,9 +87,9 @@ export const Input = forwardRef(function Input(
       </div>
 
       {error ? (
-        <p className="mt-1.5 text-xs text-red-600 font-medium">{error}</p>
+        <p id={errorId} role="alert" className="mt-1.5 text-xs text-red-600 font-medium">{error}</p>
       ) : helperText ? (
-        <p className="mt-1.5 text-xs text-text-secondary">{helperText}</p>
+        <p id={helperId} className="mt-1.5 text-xs text-text-secondary">{helperText}</p>
       ) : null}
     </div>
   );

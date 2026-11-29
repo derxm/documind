@@ -30,12 +30,14 @@ const NOTIFICATION_ITEMS = [
   },
 ];
 
-function Toggle({ id, checked, onChange }) {
+function Toggle({ id, checked, onChange, labelId, descriptionId }) {
   return (
     <button
       id={id}
       role="switch"
       type="button"
+      aria-labelledby={labelId}
+      aria-describedby={descriptionId}
       aria-checked={checked}
       onClick={() => onChange(!checked)}
       className={`relative shrink-0 h-6 w-11 rounded-full transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2 ${
@@ -85,17 +87,20 @@ export function NotificationsSettings({ notifications, onSave }) {
           <div key={item.id} className="flex items-start justify-between gap-4 py-4">
             <div className="flex-1 min-w-0">
               <label
+                id={`notif-label-${item.id}`}
                 htmlFor={`notif-${item.id}`}
                 className="text-sm font-medium text-text-primary cursor-pointer select-none"
               >
                 {item.label}
               </label>
-              <p className="text-xs text-text-secondary mt-0.5 leading-relaxed">{item.description}</p>
+              <p id={`notif-description-${item.id}`} className="text-xs text-text-secondary mt-0.5 leading-relaxed">{item.description}</p>
             </div>
             <Toggle
               id={`notif-${item.id}`}
               checked={form[item.id]}
               onChange={toggle(item.id)}
+              labelId={`notif-label-${item.id}`}
+              descriptionId={`notif-description-${item.id}`}
             />
           </div>
         ))}

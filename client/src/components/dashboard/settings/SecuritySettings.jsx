@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
   Eye, EyeOff, Shield, Monitor, Smartphone, AlertTriangle,
   X, LogOut, AlertCircle, Info, CheckCircle2,
@@ -6,6 +6,7 @@ import {
 import { Card, CardHeader, CardContent, CardFooter, Button } from '../../index';
 import Toast from '../../Toast';
 import { useToast } from '../../../hooks/useToast';
+import { useDialogAccessibility } from '../../../hooks/useDialogAccessibility';
 
 // ---------------------------------------------------------------------------
 // Demo active sessions
@@ -20,18 +21,15 @@ const DEMO_SESSIONS = [
 // Sign-out confirmation dialog
 // ---------------------------------------------------------------------------
 function SignOutAllDialog({ onConfirm, onClose }) {
-  useEffect(() => {
-    const handle = (e) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', handle);
-    document.body.style.overflow = 'hidden';
-    return () => { window.removeEventListener('keydown', handle); document.body.style.overflow = ''; };
-  }, [onClose]);
+  const dialogRef = useDialogAccessibility({ onClose });
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="fixed inset-0 bg-primary/40 backdrop-blur-sm" onClick={onClose} aria-hidden="true" />
+    <div data-dialog-root className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div className="fixed inset-0 bg-primary/40 backdrop-blur-sm" aria-hidden="true" />
       <div
+        ref={dialogRef}
         role="dialog" aria-modal="true" aria-labelledby="signout-title"
+        tabIndex={-1}
         className="relative w-full max-w-sm bg-surface rounded-2xl border border-border shadow-2xl p-6 z-10 animate-in fade-in zoom-in-95 duration-150"
       >
         <button onClick={onClose} aria-label="Close" className="absolute top-4 right-4 p-1.5 text-text-secondary hover:text-primary hover:bg-background rounded-lg transition-colors">
@@ -49,7 +47,7 @@ function SignOutAllDialog({ onConfirm, onClose }) {
           </div>
         </div>
         <div className="flex justify-end gap-3">
-          <Button variant="outline" size="sm" onClick={onClose}>Cancel</Button>
+          <Button variant="outline" size="sm" onClick={onClose} data-dialog-initial-focus>Cancel</Button>
           <button
             onClick={onConfirm}
             className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-xl bg-red-600 hover:bg-red-700 text-white transition-colors focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2"
@@ -75,10 +73,12 @@ function PasswordField({ id, label, value, onChange, error, placeholder }) {
         <input
           id={id}
           type={show ? 'text' : 'password'}
+          required
           value={value}
           onChange={onChange}
           placeholder={placeholder || '••••••••'}
           aria-invalid={Boolean(error)}
+          aria-describedby={error ? `${id}-error` : undefined}
           className={`${inputBase} ${error ? 'border-red-300 focus:border-red-500 focus:ring-red-500/10' : 'border-border focus:border-accent focus:ring-accent/10'}`}
         />
         <button
@@ -91,7 +91,7 @@ function PasswordField({ id, label, value, onChange, error, placeholder }) {
         </button>
       </div>
       {error && (
-        <p className="mt-1.5 flex items-center gap-1 text-xs text-red-600 font-medium">
+        <p id={`${id}-error`} className="mt-1.5 flex items-center gap-1 text-xs text-red-600 font-medium">
           <AlertCircle className="h-3.5 w-3.5" />{error}
         </p>
       )}

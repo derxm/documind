@@ -11,6 +11,7 @@ import {
   Check,
 } from 'lucide-react';
 import { Button } from '../../index';
+import { useDialogAccessibility } from '../../../hooks/useDialogAccessibility';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -62,28 +63,20 @@ function formatTime(ts) {
 // Delete confirmation dialog
 // ---------------------------------------------------------------------------
 function DeleteConversationDialog({ conversation, onConfirm, onClose }) {
-  useEffect(() => {
-    const handle = (e) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', handle);
-    return () => window.removeEventListener('keydown', handle);
-  }, [onClose]);
-
-  useEffect(() => {
-    document.body.style.overflow = 'hidden';
-    return () => { document.body.style.overflow = ''; };
-  }, []);
+  const dialogRef = useDialogAccessibility({ onClose });
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center p-4">
+    <div data-dialog-root className="fixed inset-0 z-[70] flex items-center justify-center p-4">
       <div
         className="fixed inset-0 bg-primary/40 backdrop-blur-sm"
-        onClick={onClose}
         aria-hidden="true"
       />
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="conv-delete-title"
+        tabIndex={-1}
         className="relative w-full max-w-sm bg-surface rounded-2xl border border-border shadow-2xl p-6 z-10 animate-in fade-in zoom-in-95 duration-150"
       >
         <button
@@ -116,7 +109,7 @@ function DeleteConversationDialog({ conversation, onConfirm, onClose }) {
         </div>
 
         <div className="flex items-center justify-end gap-3">
-          <Button variant="outline" size="md" onClick={onClose}>Cancel</Button>
+          <Button variant="outline" size="md" onClick={onClose} data-dialog-initial-focus>Cancel</Button>
           <button
             onClick={() => onConfirm(conversation.id)}
             className="inline-flex items-center justify-center font-medium transition-all duration-200 px-4 py-2 text-sm rounded-xl gap-2 bg-red-600 hover:bg-red-700 text-white shadow-subtle focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2"
@@ -144,6 +137,7 @@ function ConversationItem({
   const [isRenaming, setIsRenaming] = useState(false);
   const [renameValue, setRenameValue] = useState(conversation.title);
   const menuRef = useRef(null);
+  const actionButtonRef = useRef(null);
   const inputRef = useRef(null);
 
   // Close menu on outside click
@@ -154,8 +148,18 @@ function ConversationItem({
         setMenuOpen(false);
       }
     };
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setMenuOpen(false);
+        actionButtonRef.current?.focus();
+      }
+    };
     document.addEventListener('mousedown', handle);
-    return () => document.removeEventListener('mousedown', handle);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handle);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
   }, [menuOpen]);
 
   // Focus input when renaming starts
@@ -183,29 +187,18 @@ function ConversationItem({
 
   return (
     <div
-      className={`group relative flex items-center gap-2.5 px-3 py-2.5 rounded-xl cursor-pointer transition-all duration-150 ${
+      className={`group relative flex items-center gap-2.5 px-3 py-2.5 rounded-xl transition-all duration-150 ${
         isActive
           ? 'bg-accent-secondary text-accent border border-accent/20'
           : 'hover:bg-background text-text-primary border border-transparent'
       }`}
-      onClick={() => !isRenaming && onSelect(conversation.id)}
-      role="button"
-      tabIndex={0}
-      aria-pressed={isActive}
-      aria-label={`Conversation: ${conversation.title}`}
-      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (!isRenaming) onSelect(conversation.id); } }}
     >
-      {/* Icon */}
-      <div className={`h-7 w-7 rounded-lg flex items-center justify-center shrink-0 ${
-        isActive ? 'bg-accent/10 text-accent' : 'bg-background-subtle text-text-secondary'
-      }`}>
-        <MessageSquare className="h-3.5 w-3.5" />
-      </div>
-
-      {/* Title / rename input */}
-      <div className="flex-1 min-w-0">
-        {isRenaming ? (
-          <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+      {isRenaming ? (
+        <div className="flex flex-1 min-w-0 items-center gap-2.5">
+          <div className="h-7 w-7 rounded-lg flex items-center justify-center shrink-0 bg-background-subtle text-text-secondary">
+            <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
+          </div>
+          <div className="flex flex-1 min-w-0 items-center gap-1">
             <input
               ref={inputRef}
               value={renameValue}
@@ -217,44 +210,65 @@ function ConversationItem({
               aria-label="Rename conversation"
             />
             <button
+              type="button"
               onMouseDown={(e) => { e.preventDefault(); commitRename(); }}
               aria-label="Confirm rename"
-              className="p-1 rounded text-emerald-600 hover:bg-emerald-50 transition-colors shrink-0"
+              className="p-1 rounded text-emerald-600 hover:bg-emerald-50 transition-colors shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
-              <Check className="h-3.5 w-3.5" />
+              <Check className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
           </div>
-        ) : (
-          <>
+        </div>
+      ) : (
+        <button
+          type="button"
+          onClick={() => onSelect(conversation.id)}
+          aria-pressed={isActive}
+          aria-label={`Open conversation: ${conversation.title}`}
+          className="flex flex-1 min-w-0 items-center gap-2.5 text-left rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          <div className={`h-7 w-7 rounded-lg flex items-center justify-center shrink-0 ${
+            isActive ? 'bg-accent/10 text-accent' : 'bg-background-subtle text-text-secondary'
+          }`}>
+            <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
+          </div>
+          <div className="flex-1 min-w-0">
             <p className={`text-xs font-semibold truncate leading-tight ${isActive ? 'text-accent' : 'text-primary'}`}>
               {conversation.title}
             </p>
             <p className="text-[10px] text-text-muted mt-0.5">
               {formatTime(conversation.updatedAt)} · {conversation.messages.length} msg{conversation.messages.length !== 1 ? 's' : ''}
             </p>
-          </>
-        )}
-      </div>
+          </div>
+        </button>
+      )}
 
       {/* Action menu button */}
       {!isRenaming && (
         <div ref={menuRef} className="relative shrink-0" onClick={(e) => e.stopPropagation()}>
           <button
+            ref={actionButtonRef}
+            type="button"
             onClick={(e) => { e.stopPropagation(); setMenuOpen((v) => !v); }}
             aria-label={`Actions for ${conversation.title}`}
             aria-expanded={menuOpen}
+            aria-controls={`conversation-menu-${conversation.id}`}
             className={`p-1 rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-accent ${
               menuOpen || isActive
                 ? 'opacity-100 text-text-secondary hover:text-primary hover:bg-white/60'
-                : 'opacity-0 group-hover:opacity-100 text-text-secondary hover:text-primary hover:bg-background'
+                : 'opacity-0 group-hover:opacity-100 focus:opacity-100 text-text-secondary hover:text-primary hover:bg-background'
             }`}
           >
-            <MoreHorizontal className="h-3.5 w-3.5" />
+            <MoreHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
 
-          {menuOpen && (
-            <div className="absolute right-0 top-7 w-36 bg-surface rounded-xl border border-border shadow-dropdown py-1.5 z-30 animate-in fade-in-0 zoom-in-95 duration-100">
+          <div
+            id={`conversation-menu-${conversation.id}`}
+            hidden={!menuOpen}
+            className="absolute right-0 top-7 w-36 bg-surface rounded-xl border border-border shadow-dropdown py-1.5 z-30 animate-in fade-in-0 zoom-in-95 duration-100"
+          >
               <button
+                type="button"
                 onClick={() => { setMenuOpen(false); setIsRenaming(true); }}
                 className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-text-primary hover:bg-background hover:text-accent transition-colors"
               >
@@ -262,14 +276,14 @@ function ConversationItem({
                 Rename
               </button>
               <button
+                type="button"
                 onClick={() => { setMenuOpen(false); onDeleteRequest(conversation); }}
                 className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-red-600 hover:bg-red-50 transition-colors"
               >
                 <Trash2 className="h-3 w-3" />
                 Delete
               </button>
-            </div>
-          )}
+          </div>
         </div>
       )}
     </div>
@@ -303,6 +317,10 @@ export function ConversationSidebar({
 }) {
   const [search, setSearch] = useState('');
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const mobileDialogRef = useDialogAccessibility({
+    isOpen: mobileOpen,
+    onClose: onMobileClose,
+  });
 
   // Filter by search query
   const filtered = search.trim()
@@ -426,13 +444,20 @@ export function ConversationSidebar({
 
       {/* Mobile drawer */}
       {mobileOpen && (
-        <div className="fixed inset-0 z-[60] lg:hidden">
+        <div data-dialog-root className="fixed inset-0 z-[60] lg:hidden">
           <div
             className="fixed inset-0 bg-primary/40 backdrop-blur-sm"
             onClick={onMobileClose}
             aria-hidden="true"
           />
-          <div className="fixed inset-y-0 left-0 w-72 max-w-[85vw] shadow-2xl z-[61] flex flex-col animate-in slide-in-from-left duration-300">
+          <div
+            ref={mobileDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Conversations"
+            tabIndex={-1}
+            className="fixed inset-y-0 left-0 w-72 max-w-[85vw] shadow-2xl z-[61] flex flex-col animate-in slide-in-from-left duration-300"
+          >
             {sidebarContent}
           </div>
         </div>

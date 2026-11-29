@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   FileText,
   MoreVertical,
@@ -30,6 +30,7 @@ export function DocumentTable({
   onDeleteClick,
 }) {
   const [activeMenuId, setActiveMenuId] = useState(null);
+  const menuTriggerRefs = useRef({});
 
   // Close open action menu when clicking outside
   useEffect(() => {
@@ -46,6 +47,18 @@ export function DocumentTable({
       document.removeEventListener('click', handleClickOutside);
     };
   }, []);
+
+  useEffect(() => {
+    if (!activeMenuId) return undefined;
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        setActiveMenuId(null);
+        menuTriggerRefs.current[activeMenuId]?.focus();
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [activeMenuId]);
 
   const renderStatusBadge = (status) => {
     if (status === 'Processed') {
@@ -144,19 +157,21 @@ export function DocumentTable({
                     {/* 6. Action Menu */}
                     <td className="py-4 px-6 text-right relative whitespace-nowrap document-table-action-menu">
                       <button
+                        ref={(element) => { menuTriggerRefs.current[doc.id] = element; }}
+                        type="button"
                         onClick={() =>
                           setActiveMenuId(isMenuOpen ? null : doc.id)
                         }
                         aria-label={`Actions for ${doc.name}`}
                         aria-expanded={isMenuOpen}
+                        aria-controls={`document-table-menu-${doc.id}`}
                         className="p-1.5 text-text-secondary hover:text-primary hover:bg-background rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-accent"
                       >
                         <MoreVertical className="h-4 w-4" />
                       </button>
 
                       {/* Dropdown Menu */}
-                      {isMenuOpen && (
-                        <div className="absolute right-6 top-11 w-48 bg-surface rounded-xl border border-border shadow-dropdown py-1.5 z-30 text-left animate-in fade-in-0 zoom-in-95 duration-100">
+                      <div id={`document-table-menu-${doc.id}`} hidden={!isMenuOpen} className="absolute right-6 top-11 w-48 bg-surface rounded-xl border border-border shadow-dropdown py-1.5 z-30 text-left animate-in fade-in-0 zoom-in-95 duration-100">
                           <button
                             onClick={() => {
                               setActiveMenuId(null);
@@ -202,8 +217,7 @@ export function DocumentTable({
                             <Trash2 className="h-3.5 w-3.5" />
                             <span>Delete</span>
                           </button>
-                        </div>
-                      )}
+                      </div>
                     </td>
                   </tr>
                 );

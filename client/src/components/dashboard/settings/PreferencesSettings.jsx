@@ -31,7 +31,7 @@ function OptionGroup({ label, options, value, onChange, ariaLabel }) {
 // ---------------------------------------------------------------------------
 // Toggle switch
 // ---------------------------------------------------------------------------
-function Toggle({ id, checked, onChange, label, description }) {
+function Toggle({ id, checked, onChange, label, description, ariaLabel }) {
   return (
     <div className="flex items-start justify-between gap-4 py-3">
       <div className="flex-1 min-w-0">
@@ -44,6 +44,7 @@ function Toggle({ id, checked, onChange, label, description }) {
         id={id}
         role="switch"
         type="button"
+        aria-label={ariaLabel || label || id}
         aria-checked={checked}
         onClick={() => onChange(!checked)}
         className={`relative shrink-0 h-6 w-11 rounded-full transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2 ${
@@ -186,6 +187,7 @@ export function PreferencesSettings({ prefs, onSave }) {
             checked={form.compactDashboard}
             onChange={set('compactDashboard')}
             label=""
+            ariaLabel="Compact Dashboard"
           />
         </PrefRow>
 

@@ -1,23 +1,14 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { FileText, X, ChevronDown, Search, Check } from 'lucide-react';
 import { useDocumentContext } from '../../../context/DocumentContext';
+import { useDialogAccessibility } from '../../../hooks/useDialogAccessibility';
 
 // ---------------------------------------------------------------------------
 // Document picker modal
 // ---------------------------------------------------------------------------
 function DocumentPickerModal({ documents, selectedId, onSelect, onClose }) {
   const [query, setQuery] = useState('');
-
-  useEffect(() => {
-    const handle = (e) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', handle);
-    return () => window.removeEventListener('keydown', handle);
-  }, [onClose]);
-
-  useEffect(() => {
-    document.body.style.overflow = 'hidden';
-    return () => { document.body.style.overflow = ''; };
-  }, []);
+  const dialogRef = useDialogAccessibility({ onClose });
 
   const filtered = query.trim()
     ? documents.filter((d) =>
@@ -27,7 +18,7 @@ function DocumentPickerModal({ documents, selectedId, onSelect, onClose }) {
     : documents;
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center p-4">
+    <div data-dialog-root className="fixed inset-0 z-[70] flex items-center justify-center p-4">
       <div
         className="fixed inset-0 bg-primary/40 backdrop-blur-sm"
         onClick={onClose}
@@ -35,9 +26,11 @@ function DocumentPickerModal({ documents, selectedId, onSelect, onClose }) {
       />
 
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="doc-picker-title"
+        tabIndex={-1}
         className="relative w-full max-w-sm bg-surface rounded-2xl border border-border shadow-2xl z-10 animate-in fade-in zoom-in-95 duration-150 overflow-hidden"
       >
         {/* Header */}
@@ -67,6 +60,7 @@ function DocumentPickerModal({ documents, selectedId, onSelect, onClose }) {
             </div>
             <input
               type="search"
+              data-dialog-initial-focus
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search documents…"
@@ -87,11 +81,12 @@ function DocumentPickerModal({ documents, selectedId, onSelect, onClose }) {
               <button
                 key={doc.id}
                 onClick={() => { onSelect(doc.id); onClose(); }}
+                aria-pressed={isSelected}
                 className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl mb-0.5 transition-colors text-left ${
                   isSelected
                     ? 'bg-accent-secondary border border-accent/20'
                     : 'hover:bg-background border border-transparent'
-                }`}
+                } focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2`}
               >
                 <div className={`h-8 w-8 rounded-lg flex items-center justify-center shrink-0 ${
                   doc.type === 'PDF'
@@ -160,7 +155,7 @@ export function DocumentContextSelector({ selectedDocumentId, onSelect, onRemove
             <button
               onClick={onRemove}
               aria-label={`Remove ${selectedDoc.name} from context`}
-              className="p-0.5 rounded-full text-accent/60 hover:text-accent hover:bg-accent/10 transition-colors shrink-0"
+              className="p-0.5 rounded-full text-accent/60 hover:text-accent hover:bg-accent/10 transition-colors shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               <X className="h-3 w-3" />
             </button>
@@ -169,7 +164,7 @@ export function DocumentContextSelector({ selectedDocumentId, onSelect, onRemove
             onClick={() => setPickerOpen(true)}
             aria-label="Change document context"
             title="Change document"
-            className="p-1 rounded-full text-text-muted hover:text-text-secondary transition-colors"
+            className="p-1 rounded-full text-text-muted hover:text-text-secondary transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
             <ChevronDown className="h-3 w-3" />
           </button>
@@ -178,8 +173,8 @@ export function DocumentContextSelector({ selectedDocumentId, onSelect, onRemove
         /* No document selected — trigger button */
         <button
           onClick={() => setPickerOpen(true)}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-dashed border-border text-xs text-text-secondary hover:border-accent hover:text-accent hover:bg-accent-secondary transition-all duration-200"
           aria-label="Select a document for context"
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-dashed border-border text-xs text-text-secondary hover:border-accent hover:text-accent hover:bg-accent-secondary transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2"
         >
           <FileText className="h-3.5 w-3.5" />
           <span>Add document context</span>

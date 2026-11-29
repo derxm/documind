@@ -3,6 +3,7 @@ import { X, Sparkles, AlertCircle, Info } from 'lucide-react';
 import { Button } from '../../index';
 import { GENERAL_QUIZ_SOURCE, DIFFICULTIES } from './quizData';
 import { useDocumentContext } from '../../../context/DocumentContext';
+import { useDialogAccessibility } from '../../../hooks/useDialogAccessibility';
 
 const QUESTION_COUNTS = [5, 10, 15, 20];
 const QUESTION_TYPES  = ['Multiple Choice', 'True / False'];
@@ -28,6 +29,7 @@ export function QuizCreatorModal({ isOpen, onClose, onCreate }) {
   const sourceDocuments = [...documents, GENERAL_QUIZ_SOURCE];
   const documentsRef = useRef(documents);
   documentsRef.current = documents;
+  const dialogRef = useDialogAccessibility({ isOpen, onClose });
 
   useEffect(() => {
     if (!isOpen) return;
@@ -36,13 +38,6 @@ export function QuizCreatorModal({ isOpen, onClose, onCreate }) {
       sourceId: documentsRef.current[0]?.id ?? GENERAL_QUIZ_SOURCE.id,
     });
     setErrors({});
-    const handle = (e) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', handle);
-    document.body.style.overflow = 'hidden';
-    return () => {
-      window.removeEventListener('keydown', handle);
-      document.body.style.overflow = '';
-    };
   }, [isOpen, onClose]);
 
   useEffect(() => {
@@ -94,13 +89,15 @@ export function QuizCreatorModal({ isOpen, onClose, onCreate }) {
   const inputError  = 'border-red-300 focus:border-red-500 focus:ring-red-500/10';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div data-dialog-root className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="fixed inset-0 bg-primary/40 backdrop-blur-sm" onClick={onClose} aria-hidden="true" />
 
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="creator-title"
+        tabIndex={-1}
         className="relative w-full max-w-lg bg-surface rounded-2xl border border-border shadow-2xl z-10 animate-in fade-in zoom-in-95 duration-150 flex flex-col max-h-[90vh]"
       >
         {/* Header */}
@@ -135,6 +132,8 @@ export function QuizCreatorModal({ isOpen, onClose, onCreate }) {
             <input
               id="quiz-title"
               type="text"
+              required
+              data-dialog-initial-focus
               value={form.title}
               onChange={(e) => {
                 setForm((f) => ({ ...f, title: e.target.value }));
@@ -142,11 +141,12 @@ export function QuizCreatorModal({ isOpen, onClose, onCreate }) {
               }}
               placeholder="e.g. Data Structures Revision"
               maxLength={100}
+              aria-describedby={errors.title ? 'quiz-title-error' : undefined}
               aria-invalid={Boolean(errors.title)}
               className={`${inputBase} ${errors.title ? inputError : inputNormal}`}
             />
             {errors.title && (
-              <p className="mt-1.5 flex items-center gap-1 text-xs text-red-600 font-medium">
+            <p id="quiz-title-error" className="mt-1.5 flex items-center gap-1 text-xs text-red-600 font-medium">
                 <AlertCircle className="h-3.5 w-3.5" />{errors.title}
               </p>
             )}
@@ -215,10 +215,16 @@ export function QuizCreatorModal({ isOpen, onClose, onCreate }) {
 
           {/* Question types */}
           <div>
-            <p className="text-sm font-medium text-text-primary mb-2">
+            <p id="quiz-types-label" className="text-sm font-medium text-text-primary mb-2">
               Question Types <span className="text-red-500" aria-hidden="true">*</span>
+              <span className="sr-only"> required</span>
             </p>
-            <div className="flex flex-wrap gap-2" role="group" aria-label="Question types">
+            <div
+              className="flex flex-wrap gap-2"
+              role="group"
+              aria-labelledby="quiz-types-label"
+              aria-describedby={errors.types ? 'quiz-types-error' : undefined}
+            >
               {QUESTION_TYPES.map((t) => {
                 const checked = form.types.includes(t);
                 return (
@@ -239,7 +245,7 @@ export function QuizCreatorModal({ isOpen, onClose, onCreate }) {
               })}
             </div>
             {errors.types && (
-              <p className="mt-1.5 flex items-center gap-1 text-xs text-red-600 font-medium">
+              <p id="quiz-types-error" className="mt-1.5 flex items-center gap-1 text-xs text-red-600 font-medium">
                 <AlertCircle className="h-3.5 w-3.5" />{errors.types}
               </p>
             )}

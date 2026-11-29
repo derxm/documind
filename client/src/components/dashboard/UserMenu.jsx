@@ -15,6 +15,7 @@ import { useToast } from '../../hooks/useToast';
 export function UserMenu() {
   const [isOpen, setIsOpen] = useState(false);
   const menuRef = useRef(null);
+  const triggerRef = useRef(null);
   const [toast, showToast] = useToast();
 
   // Close dropdown when clicking outside
@@ -24,10 +25,20 @@ export function UserMenu() {
         setIsOpen(false);
       }
     };
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape' && isOpen) {
+        setIsOpen(false);
+        triggerRef.current?.focus();
+      }
+    };
 
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOpen]);
 
   const handleLogout = () => {
     showToast('Sign-out is not available in this demonstration. You are still signed in.');
@@ -39,9 +50,12 @@ export function UserMenu() {
       <Toast message={toast} />
       {/* Trigger Button */}
       <button
+        ref={triggerRef}
+        type="button"
         onClick={() => setIsOpen(!isOpen)}
         aria-expanded={isOpen}
-        aria-haspopup="true"
+        aria-controls="account-menu"
+        aria-label="Open account menu for Alex Morgan"
         className="flex items-center gap-2.5 p-1.5 rounded-xl hover:bg-background transition-colors focus:outline-none focus:ring-2 focus:ring-accent select-none"
       >
         <div className="h-9 w-9 rounded-full bg-primary flex items-center justify-center text-white text-xs font-bold shadow-subtle">
@@ -63,8 +77,13 @@ export function UserMenu() {
       </button>
 
       {/* Dropdown Menu */}
-      {isOpen && (
-        <div className="absolute right-0 mt-2 w-56 bg-surface rounded-2xl border border-border shadow-dropdown py-2 z-50 animate-in fade-in-0 zoom-in-95 duration-150">
+      <div
+        id="account-menu"
+        hidden={!isOpen}
+        className={`absolute right-0 mt-2 w-56 bg-surface rounded-2xl border border-border shadow-dropdown py-2 z-50 ${
+          isOpen ? 'animate-in fade-in-0 zoom-in-95 duration-150' : 'hidden'
+        }`}
+      >
           {/* Header Info */}
           <div className="px-4 py-2.5 border-b border-border-subtle">
             <div className="flex items-center justify-between mb-1">
@@ -129,8 +148,7 @@ export function UserMenu() {
               <span>Log Out</span>
             </button>
           </div>
-        </div>
-      )}
+      </div>
     </div>
   );
 }

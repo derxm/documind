@@ -1,23 +1,22 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { X, ChevronLeft, ChevronRight, Send, AlertTriangle, AlertCircle } from 'lucide-react';
 import { Button } from '../../index';
 import { difficultyStyles } from './quizData';
+import { useDialogAccessibility } from '../../../hooks/useDialogAccessibility';
 
 // ---------------------------------------------------------------------------
 // Submit confirmation dialog
 // ---------------------------------------------------------------------------
 function SubmitConfirmDialog({ unanswered, onConfirm, onCancel }) {
-  useEffect(() => {
-    const handle = (e) => { if (e.key === 'Escape') onCancel(); };
-    window.addEventListener('keydown', handle);
-    return () => window.removeEventListener('keydown', handle);
-  }, [onCancel]);
+  const dialogRef = useDialogAccessibility({ onClose: onCancel });
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center p-4">
-      <div className="fixed inset-0 bg-primary/40 backdrop-blur-sm" onClick={onCancel} aria-hidden="true" />
+    <div data-dialog-root className="fixed inset-0 z-[70] flex items-center justify-center p-4">
+      <div className="fixed inset-0 bg-primary/40 backdrop-blur-sm" aria-hidden="true" />
       <div
+        ref={dialogRef}
         role="dialog" aria-modal="true" aria-labelledby="submit-dialog-title"
+        tabIndex={-1}
         className="relative w-full max-w-sm bg-surface rounded-2xl border border-border shadow-2xl p-6 z-10 animate-in fade-in zoom-in-95 duration-150"
       >
         <div className="flex items-start gap-3 mb-4">
@@ -36,7 +35,7 @@ function SubmitConfirmDialog({ unanswered, onConfirm, onCancel }) {
           </div>
         </div>
         <div className="flex justify-end gap-3">
-          <Button variant="outline" size="sm" onClick={onCancel}>Review</Button>
+          <Button variant="outline" size="sm" onClick={onCancel} data-dialog-initial-focus>Review</Button>
           <Button variant="primary" size="sm" onClick={onConfirm}>Submit</Button>
         </div>
       </div>
@@ -113,7 +112,14 @@ export function QuizTakingView({ quiz, questions, insufficient, onSubmit, onExit
           <span>Question {current + 1} of {total}</span>
           <span>{answered} answered · {unanswered} remaining</span>
         </div>
-        <div className="w-full bg-background-subtle rounded-full h-2 overflow-hidden" aria-label={`Progress: ${progressPct}%`}>
+        <div
+          className="w-full bg-background-subtle rounded-full h-2 overflow-hidden"
+          role="progressbar"
+          aria-label="Quiz progress"
+          aria-valuenow={progressPct}
+          aria-valuemin={0}
+          aria-valuemax={100}
+        >
           <div
             className="h-2 bg-accent rounded-full transition-all duration-300"
             style={{ width: `${progressPct}%` }}
@@ -121,17 +127,16 @@ export function QuizTakingView({ quiz, questions, insufficient, onSubmit, onExit
         </div>
         {/* Question dots — show up to 20 */}
         {total <= 20 && (
-          <div className="flex flex-wrap gap-1.5 pt-1" role="list" aria-label="Question navigation dots">
+          <div className="flex flex-wrap gap-1.5 pt-1" role="group" aria-label="Question navigation">
             {questions.map((q, i) => {
               const isAns = answers[q.id] !== undefined;
               const isCur = i === current;
               return (
                 <button
                   key={q.id}
-                  role="listitem"
                   onClick={() => setCurrent(i)}
                   aria-label={`Question ${i + 1}${isAns ? ', answered' : ''}`}
-                  aria-current={isCur ? 'true' : undefined}
+                  aria-current={isCur ? 'step' : undefined}
                   className={`h-6 w-6 rounded-full text-[10px] font-bold transition-all focus:outline-none focus:ring-2 focus:ring-accent ${
                     isCur
                       ? 'bg-accent text-white scale-110'
@@ -176,15 +181,15 @@ export function QuizTakingView({ quiz, questions, insufficient, onSubmit, onExit
                 >
                   <input
                     type="radio"
+                    className="peer sr-only"
                     name={`q-${question.id}`}
                     value={idx}
                     checked={selected}
                     onChange={() => selectAnswer(idx)}
-                    className="sr-only"
                   />
                   {/* Custom radio indicator */}
                   <span
-                    className={`h-5 w-5 rounded-full border-2 flex items-center justify-center shrink-0 transition-all ${
+                    className={`h-5 w-5 rounded-full border-2 flex items-center justify-center shrink-0 transition-all peer-focus-visible:ring-2 peer-focus-visible:ring-accent peer-focus-visible:ring-offset-2 ${
                       selected ? 'border-accent bg-accent' : 'border-border bg-surface'
                     }`}
                     aria-hidden="true"

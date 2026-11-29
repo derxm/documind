@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { Menu, Search, Bell, Sparkles } from 'lucide-react';
+import { Menu, Search, Bell } from 'lucide-react';
 import UserMenu from './UserMenu';
 import { Badge } from '../Badge';
 import Toast from '../Toast';
@@ -57,11 +57,12 @@ export function DashboardHeader({ onMenuClick }) {
       <div className="hidden md:flex items-center flex-1 max-w-md mx-4">
         <div className="relative w-full">
           <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-text-secondary">
-            <Search className="h-4 w-4" />
+            <Search className="h-4 w-4" aria-hidden="true" />
           </div>
           <input
             type="text"
             placeholder="Search documents, summaries, quizzes... (Ctrl+K)"
+            aria-label="Search documents, summaries, and quizzes"
             className="w-full bg-background border border-border rounded-xl pl-10 pr-4 py-2 text-xs text-text-primary placeholder:text-text-secondary/60 focus:outline-none focus:border-accent focus:ring-4 focus:ring-accent/10 transition-all duration-200"
           />
         </div>
@@ -71,11 +72,12 @@ export function DashboardHeader({ onMenuClick }) {
       <div className="flex items-center gap-2 sm:gap-3 shrink-0">
         {/* Notification Bell */}
         <button
+          type="button"
           onClick={() => {
             showToast('The notification inbox is not available in this demonstration.');
             setHasUnreadNotifications(false);
           }}
-          title="Notifications"
+          aria-label="Notifications"
           className="relative p-2 rounded-xl text-text-secondary hover:text-primary hover:bg-background transition-colors focus:outline-none focus:ring-2 focus:ring-accent"
         >
           <Bell className="h-5 w-5" />

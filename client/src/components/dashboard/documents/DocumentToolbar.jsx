@@ -112,16 +112,16 @@ export function DocumentToolbar({
         {/* Left Filter Controls */}
         <div className="flex flex-wrap items-center gap-3">
           {/* File Type Filter Pills */}
-          <div className="flex items-center gap-1 bg-background-subtle p-1 rounded-xl border border-border-subtle" role="radiogroup" aria-label="Filter by file type">
+          <div className="flex items-center gap-1 bg-background-subtle p-1 rounded-xl border border-border-subtle" role="group" aria-label="Filter by file type">
             {fileTypes.map((type) => {
               const isSelected = fileTypeFilter === type.value;
               return (
                 <button
                   key={type.value}
-                  role="radio"
-                  aria-checked={isSelected}
+                  type="button"
+                  aria-pressed={isSelected}
                   onClick={() => onFileTypeChange(type.value)}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all duration-150 select-none ${
+                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all duration-150 select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                     isSelected
                       ? 'bg-surface text-primary shadow-subtle border border-border'
                       : 'text-text-secondary hover:text-primary'

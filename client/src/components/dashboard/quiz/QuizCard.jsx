@@ -14,6 +14,7 @@ import { difficultyStyles, formatDate } from './quizData';
 export function QuizCard({ quiz, onStart, onDelete }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef(null);
+  const actionButtonRef = useRef(null);
   const diff = difficultyStyles[quiz.difficulty] || difficultyStyles.Medium;
   const isCompleted = quiz.status === 'completed';
 
@@ -22,8 +23,18 @@ export function QuizCard({ quiz, onStart, onDelete }) {
     const handle = (e) => {
       if (menuRef.current && !menuRef.current.contains(e.target)) setMenuOpen(false);
     };
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setMenuOpen(false);
+        actionButtonRef.current?.focus();
+      }
+    };
     document.addEventListener('mousedown', handle);
-    return () => document.removeEventListener('mousedown', handle);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handle);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
   }, [menuOpen]);
 
   return (
@@ -44,16 +55,18 @@ export function QuizCard({ quiz, onStart, onDelete }) {
           {/* Actions menu */}
           <div ref={menuRef} className="relative shrink-0">
             <button
+              ref={actionButtonRef}
+              type="button"
               onClick={() => setMenuOpen((v) => !v)}
               aria-label={`Actions for ${quiz.title}`}
               aria-expanded={menuOpen}
+              aria-controls={`quiz-menu-${quiz.id}`}
               className="p-1.5 rounded-lg text-text-muted hover:text-text-primary hover:bg-background transition-colors opacity-0 group-hover:opacity-100 focus:opacity-100 focus:outline-none focus:ring-2 focus:ring-accent"
             >
               <MoreHorizontal className="h-3.5 w-3.5" />
             </button>
 
-            {menuOpen && (
-              <div className="absolute right-0 top-8 w-40 bg-surface rounded-xl border border-border shadow-dropdown py-1.5 z-30 animate-in fade-in-0 zoom-in-95 duration-100">
+            <div id={`quiz-menu-${quiz.id}`} hidden={!menuOpen} className="absolute right-0 top-8 w-40 bg-surface rounded-xl border border-border shadow-dropdown py-1.5 z-30 animate-in fade-in-0 zoom-in-95 duration-100">
                 <button
                   onClick={() => { setMenuOpen(false); onStart(quiz); }}
                   className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-text-primary hover:bg-background hover:text-accent transition-colors"
@@ -68,8 +81,7 @@ export function QuizCard({ quiz, onStart, onDelete }) {
                 >
                   <Trash2 className="h-3.5 w-3.5" />Delete
                 </button>
-              </div>
-            )}
+            </div>
           </div>
         </div>
 

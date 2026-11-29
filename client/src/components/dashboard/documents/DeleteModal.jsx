@@ -1,6 +1,7 @@
-import React, { useEffect } from 'react';
+import React from 'react';
 import { AlertTriangle, Trash2, X } from 'lucide-react';
 import { Button } from '../../index';
+import { useDialogAccessibility } from '../../../hooks/useDialogAccessibility';
 
 /**
  * Confirmation dialog before removing a document record.
@@ -12,32 +13,25 @@ import { Button } from '../../index';
  * @param {Function} props.onClose
  */
 export function DeleteModal({ isOpen, document, onConfirm, onClose }) {
-  useEffect(() => {
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape' && isOpen) {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  const dialogRef = useDialogAccessibility({ isOpen: isOpen && Boolean(document), onClose });
 
   if (!isOpen || !document) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div data-dialog-root className="fixed inset-0 z-50 flex items-center justify-center p-4">
       {/* Backdrop */}
       <div
         className="fixed inset-0 bg-primary/40 backdrop-blur-sm transition-opacity"
-        onClick={onClose}
         aria-hidden="true"
       />
 
       {/* Modal Card */}
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="delete-dialog-title"
+        tabIndex={-1}
         className="relative w-full max-w-md bg-surface rounded-2xl border border-border shadow-2xl p-6 z-10 animate-in fade-in zoom-in-95 duration-150"
       >
         <button
@@ -75,7 +69,7 @@ export function DeleteModal({ isOpen, document, onConfirm, onClose }) {
         </div>
 
         <div className="flex items-center justify-end gap-3">
-          <Button variant="outline" size="md" onClick={onClose}>
+          <Button variant="outline" size="md" onClick={onClose} data-dialog-initial-focus>
             Cancel
           </Button>
           <button

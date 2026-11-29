@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { X, Save, AlertCircle } from 'lucide-react';
 import { Button } from '../../index';
 import { availableCategories } from './studyNotesData';
+import { useDialogAccessibility } from '../../../hooks/useDialogAccessibility';
 
 const EMPTY_FORM = { title: '', category: 'Computer Science', content: '' };
 
@@ -20,6 +21,7 @@ export function NoteEditorModal({ isOpen, note, onSave, onClose }) {
   const [form, setForm] = useState(EMPTY_FORM);
   const [errors, setErrors] = useState({});
   const [saved, setSaved] = useState(false);
+  const dialogRef = useDialogAccessibility({ isOpen, onClose });
 
   // Populate form when modal opens / note changes
   useEffect(() => {
@@ -42,18 +44,6 @@ export function NoteEditorModal({ isOpen, note, onSave, onClose }) {
       setForm(EMPTY_FORM);
     }
   }, [isOpen, note]);
-
-  // Keyboard / scroll lock
-  useEffect(() => {
-    if (!isOpen) return;
-    const handle = (e) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', handle);
-    document.body.style.overflow = 'hidden';
-    return () => {
-      window.removeEventListener('keydown', handle);
-      document.body.style.overflow = '';
-    };
-  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -84,7 +74,7 @@ export function NoteEditorModal({ isOpen, note, onSave, onClose }) {
   const inputError = 'border-red-300 focus:border-red-500 focus:ring-red-500/10';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div data-dialog-root className="fixed inset-0 z-50 flex items-center justify-center p-4">
       {/* Backdrop */}
       <div
         className="fixed inset-0 bg-primary/40 backdrop-blur-sm"
@@ -94,9 +84,11 @@ export function NoteEditorModal({ isOpen, note, onSave, onClose }) {
 
       {/* Modal */}
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="editor-title"
+        tabIndex={-1}
         className="relative w-full max-w-lg bg-surface rounded-2xl border border-border shadow-2xl z-10 animate-in fade-in zoom-in-95 duration-150 flex flex-col max-h-[90vh]"
       >
         {/* Header */}
@@ -123,6 +115,8 @@ export function NoteEditorModal({ isOpen, note, onSave, onClose }) {
             <input
               id="note-title"
               type="text"
+              required
+              data-dialog-initial-focus
               value={form.title}
               onChange={set('title')}
               placeholder="e.g. Introduction to Data Structures"
@@ -145,6 +139,7 @@ export function NoteEditorModal({ isOpen, note, onSave, onClose }) {
             </label>
             <select
               id="note-category"
+              required
               value={form.category}
               onChange={set('category')}
               aria-describedby={errors.category ? 'category-error' : undefined}
@@ -169,13 +164,14 @@ export function NoteEditorModal({ isOpen, note, onSave, onClose }) {
             </label>
             <textarea
               id="note-content"
+              required
               value={form.content}
               onChange={set('content')}
               rows={12}
               placeholder={
                 'Write your notes here.\n\nTips:\n  # Heading\n  - Bullet point\n  1. Numbered item'
               }
-              aria-describedby="content-hint"
+              aria-describedby={`content-hint${errors.content ? ' content-error' : ''}`}
               aria-invalid={Boolean(errors.content)}
               className={`${inputBase} ${errors.content ? inputError : inputNormal} resize-none leading-relaxed font-mono text-xs`}
             />
@@ -183,7 +179,7 @@ export function NoteEditorModal({ isOpen, note, onSave, onClose }) {
               Plain text. Use # for headings, - for bullets, 1. for numbered lists.
             </p>
             {errors.content && (
-              <p className="mt-1 flex items-center gap-1 text-xs text-red-600 font-medium">
+              <p id="content-error" className="mt-1 flex items-center gap-1 text-xs text-red-600 font-medium">
                 <AlertCircle className="h-3.5 w-3.5" />{errors.content}
               </p>
             )}

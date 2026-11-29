@@ -82,15 +82,15 @@ export function NotesToolbar({
       {/* Row 2: Filter tabs + match count */}
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div
-          role="tablist"
+          role="group"
           aria-label="Filter notes"
           className="flex items-center gap-1 bg-background-subtle rounded-xl p-1 border border-border"
         >
           {FILTER_TABS.map((tab) => (
             <button
               key={tab.id}
-              role="tab"
-              aria-selected={activeFilter === tab.id}
+              type="button"
+              aria-pressed={activeFilter === tab.id}
               onClick={() => onFilterChange(tab.id)}
               className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-accent ${
                 activeFilter === tab.id

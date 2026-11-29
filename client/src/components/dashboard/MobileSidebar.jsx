@@ -1,6 +1,7 @@
-import React, { useEffect } from 'react';
+import React from 'react';
 import { X } from 'lucide-react';
 import Sidebar from './Sidebar';
+import { useDialogAccessibility } from '../../hooks/useDialogAccessibility';
 
 /**
  * Mobile Slide-out Drawer Sidebar with Backdrop Overlay.
@@ -10,34 +11,12 @@ import Sidebar from './Sidebar';
  * @param {Function} props.onClose
  */
 export function MobileSidebar({ isOpen, onClose }) {
-  // Close drawer on Escape key press
-  useEffect(() => {
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape' && isOpen) {
-        onClose();
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
-
-  // Prevent background body scrolling when drawer is open
-  useEffect(() => {
-    if (isOpen) {
-      document.body.style.overflow = 'hidden';
-    } else {
-      document.body.style.overflow = '';
-    }
-    return () => {
-      document.body.style.overflow = '';
-    };
-  }, [isOpen]);
+  const dialogRef = useDialogAccessibility({ isOpen, onClose });
 
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 lg:hidden">
+    <div data-dialog-root className="fixed inset-0 z-50 lg:hidden">
       {/* 1. Semi-transparent backdrop overlay */}
       <div
         className="fixed inset-0 bg-primary/40 backdrop-blur-sm transition-opacity duration-300 ease-out"
@@ -46,7 +25,14 @@ export function MobileSidebar({ isOpen, onClose }) {
       />
 
       {/* 2. Slide-out sidebar container */}
-      <div className="fixed inset-y-0 left-0 w-72 max-w-[85vw] bg-surface shadow-2xl flex flex-col z-50 animate-in slide-in-from-left duration-300">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Main navigation"
+        tabIndex={-1}
+        className="fixed inset-y-0 left-0 w-72 max-w-[85vw] bg-surface shadow-2xl flex flex-col z-50 animate-in slide-in-from-left duration-300"
+      >
         {/* Close Button Header */}
         <div className="absolute top-4 right-3 z-10">
           <button

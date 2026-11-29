@@ -77,7 +77,7 @@ export function MessageComposer({ value, onChange, onSend, disabled = false }) {
           placeholder={disabled ? 'AI is thinking…' : 'Ask a question about your document…'}
           aria-label="Message input"
           rows={1}
-          className="flex-1 resize-none bg-transparent text-sm text-text-primary placeholder:text-text-secondary/60 focus:outline-none leading-relaxed py-1 min-w-0 disabled:opacity-50 disabled:cursor-not-allowed"
+          className="flex-1 resize-none bg-transparent text-sm text-text-primary placeholder:text-text-secondary/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 rounded-md leading-relaxed py-1 min-w-0 disabled:opacity-50 disabled:cursor-not-allowed"
           style={{ maxHeight: '144px' }}
         />
 

@@ -7,4 +7,318 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-// Models will be added in subsequent development phases.
+// -----------------------------------------------------------------------------
+// Enums
+// -----------------------------------------------------------------------------
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  DELETED
+}
+
+enum StorageProvider {
+  SUPABASE
+}
+
+enum ProcessingStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+enum MessageRole {
+  USER
+  ASSISTANT
+  SYSTEM
+}
+
+enum ContentSource {
+  AI_GENERATED
+  MANUAL
+}
+
+enum QuizDifficulty {
+  EASY
+  MEDIUM
+  HARD
+}
+
+enum QuestionType {
+  MULTIPLE_CHOICE
+  TRUE_FALSE
+  SHORT_ANSWER
+}
+
+enum AttemptStatus {
+  IN_PROGRESS
+  COMPLETED
+  ABANDONED
+}
+
+// -----------------------------------------------------------------------------
+// Authentication & Users
+// -----------------------------------------------------------------------------
+
+model User {
+  id              String     @id @default(uuid()) @db.Uuid
+  email           String     @unique
+  passwordHash    String
+  fullName        String
+  avatarUrl       String?
+  status          UserStatus @default(ACTIVE)
+  emailVerifiedAt DateTime?  @db.Timestamptz(6)
+  lastLoginAt     DateTime?  @db.Timestamptz(6)
+  createdAt       DateTime   @default(now()) @db.Timestamptz(6)
+  updatedAt       DateTime   @updatedAt @db.Timestamptz(6)
+  deletedAt       DateTime?  @db.Timestamptz(6)
+
+  refreshTokens         RefreshToken[]
+  documents             Document[]
+  conversations         Conversation[]
+  messages              Message[]
+  conversationDocuments ConversationDocument[]
+  studyNotes            StudyNote[]
+  quizzes               Quiz[]
+  quizAttempts          QuizAttempt[]
+
+  @@index([status, deletedAt])
+  @@map("users")
+}
+
+model RefreshToken {
+  id                String    @id @default(uuid()) @db.Uuid
+  userId            String    @db.Uuid
+  tokenHash         String    @unique
+  tokenFamily       String    @db.Uuid
+  userAgent         String?
+  ipAddress         String?
+  expiresAt         DateTime  @db.Timestamptz(6)
+  revokedAt         DateTime? @db.Timestamptz(6)
+  replacedByTokenId String?   @db.Uuid
+  createdAt         DateTime  @default(now()) @db.Timestamptz(6)
+
+  user            User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  replacedByToken RefreshToken?  @relation("RefreshTokenRotation", fields: [replacedByTokenId], references: [id], onDelete: SetNull)
+  replacesTokens  RefreshToken[] @relation("RefreshTokenRotation")
+
+  @@index([userId, revokedAt, expiresAt])
+  @@index([tokenFamily])
+  @@map("refresh_tokens")
+}
+
+// -----------------------------------------------------------------------------
+// Documents
+// -----------------------------------------------------------------------------
+
+model Document {
+  id                   String           @id @default(uuid()) @db.Uuid
+  userId               String           @db.Uuid
+  originalName         String
+  storageKey           String           @unique
+  storageProvider      StorageProvider  @default(SUPABASE)
+  storageBucket        String
+  mimeType             String
+  fileExtension        String
+  fileSizeBytes        BigInt
+  checksumSha256       String?
+  processingStatus     ProcessingStatus @default(PENDING)
+  processingError      String?          @db.Text
+  pageCount            Int?
+  wordCount            Int?
+  characterCount       Int?
+  extractedTextPreview String?          @db.Text
+  summaryText          String?          @db.Text
+  processedAt          DateTime?        @db.Timestamptz(6)
+  createdAt            DateTime         @default(now()) @db.Timestamptz(6)
+  updatedAt            DateTime         @updatedAt @db.Timestamptz(6)
+  deletedAt            DateTime?        @db.Timestamptz(6)
+
+  user                  User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  conversationDocuments ConversationDocument[]
+  studyNotes            StudyNote[]
+  quizzes               Quiz[]
+
+  @@unique([id, userId])
+  @@index([userId, deletedAt, createdAt(sort: Desc)])
+  @@index([userId, processingStatus, deletedAt])
+  @@index([userId, fileExtension, deletedAt])
+  @@map("documents")
+}
+
+// -----------------------------------------------------------------------------
+// AI Conversations
+// -----------------------------------------------------------------------------
+
+model Conversation {
+  id            String    @id @default(uuid()) @db.Uuid
+  userId        String    @db.Uuid
+  title         String
+  lastMessageAt DateTime? @db.Timestamptz(6)
+  createdAt     DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt     DateTime  @updatedAt @db.Timestamptz(6)
+  deletedAt     DateTime? @db.Timestamptz(6)
+
+  user                  User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages              Message[]
+  conversationDocuments ConversationDocument[]
+
+  @@unique([id, userId])
+  @@index([userId, deletedAt, lastMessageAt(sort: Desc)])
+  @@map("conversations")
+}
+
+model Message {
+  id               String      @id @default(uuid()) @db.Uuid
+  conversationId   String      @db.Uuid
+  userId           String      @db.Uuid
+  role             MessageRole
+  content          String      @db.Text
+  model            String?
+  promptTokens     Int?
+  completionTokens Int?
+  totalTokens      Int?
+  metadata         Json?
+  createdAt        DateTime    @default(now()) @db.Timestamptz(6)
+
+  conversation Conversation @relation(fields: [conversationId, userId], references: [id, userId], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt(sort: Asc)])
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("messages")
+}
+
+model ConversationDocument {
+  id             String   @id @default(uuid()) @db.Uuid
+  conversationId String   @db.Uuid
+  documentId     String   @db.Uuid
+  userId         String   @db.Uuid
+  attachedAt     DateTime @default(now()) @db.Timestamptz(6)
+
+  conversation Conversation @relation(fields: [conversationId, userId], references: [id, userId], onDelete: Cascade)
+  document     Document     @relation(fields: [documentId, userId], references: [id, userId], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([conversationId, documentId])
+  @@index([userId, documentId])
+  @@map("conversation_documents")
+}
+
+// -----------------------------------------------------------------------------
+// Study Notes
+// -----------------------------------------------------------------------------
+
+model StudyNote {
+  id                String        @id @default(uuid()) @db.Uuid
+  userId            String        @db.Uuid
+  documentId        String?       @db.Uuid
+  title             String
+  content           String        @db.Text
+  structuredContent Json?
+  category          String?
+  isFavorite        Boolean       @default(false)
+  sourceType        ContentSource @default(AI_GENERATED)
+  createdAt         DateTime      @default(now()) @db.Timestamptz(6)
+  updatedAt         DateTime      @updatedAt @db.Timestamptz(6)
+  deletedAt         DateTime?     @db.Timestamptz(6)
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  document Document? @relation(fields: [documentId, userId], references: [id, userId], onDelete: NoAction)
+
+  @@index([userId, deletedAt, updatedAt(sort: Desc)])
+  @@index([userId, deletedAt, isFavorite])
+  @@index([userId, deletedAt, category])
+  @@index([documentId])
+  @@map("study_notes")
+}
+
+// -----------------------------------------------------------------------------
+// Quizzes & Attempts
+// -----------------------------------------------------------------------------
+
+model Quiz {
+  id            String         @id @default(uuid()) @db.Uuid
+  userId        String         @db.Uuid
+  documentId    String?        @db.Uuid
+  title         String
+  description   String?        @db.Text
+  difficulty    QuizDifficulty @default(MEDIUM)
+  sourceType    ContentSource  @default(AI_GENERATED)
+  questionCount Int            @default(0)
+  createdAt     DateTime       @default(now()) @db.Timestamptz(6)
+  updatedAt     DateTime       @updatedAt @db.Timestamptz(6)
+  deletedAt     DateTime?      @db.Timestamptz(6)
+
+  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  document  Document?      @relation(fields: [documentId, userId], references: [id, userId], onDelete: NoAction)
+  questions QuizQuestion[]
+  attempts  QuizAttempt[]
+
+  @@unique([id, userId])
+  @@index([userId, deletedAt, createdAt(sort: Desc)])
+  @@index([userId, deletedAt, difficulty])
+  @@index([documentId])
+  @@map("quizzes")
+}
+
+model QuizQuestion {
+  id            String       @id @default(uuid()) @db.Uuid
+  quizId        String       @db.Uuid
+  orderIndex    Int
+  questionType  QuestionType @default(MULTIPLE_CHOICE)
+  prompt        String       @db.Text
+  options       Json?
+  correctAnswer String       @db.Text
+  explanation   String?      @db.Text
+  createdAt     DateTime     @default(now()) @db.Timestamptz(6)
+
+  quiz    Quiz                @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  answers QuizAttemptAnswer[]
+
+  @@unique([id, quizId])
+  @@unique([quizId, orderIndex])
+  @@map("quiz_questions")
+}
+
+model QuizAttempt {
+  id             String        @id @default(uuid()) @db.Uuid
+  quizId         String        @db.Uuid
+  userId         String        @db.Uuid
+  status         AttemptStatus @default(IN_PROGRESS)
+  scorePercent   Float?
+  correctCount   Int           @default(0)
+  incorrectCount Int           @default(0)
+  skippedCount   Int           @default(0)
+  totalQuestions Int
+  startedAt      DateTime      @default(now()) @db.Timestamptz(6)
+  completedAt    DateTime?     @db.Timestamptz(6)
+
+  quiz    Quiz                @relation(fields: [quizId, userId], references: [id, userId], onDelete: Restrict)
+  user    User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  answers QuizAttemptAnswer[]
+
+  @@unique([id, quizId])
+  @@index([userId, startedAt(sort: Desc)])
+  @@index([userId, quizId, startedAt(sort: Desc)])
+  @@map("quiz_attempts")
+}
+
+model QuizAttemptAnswer {
+  id             String    @id @default(uuid()) @db.Uuid
+  attemptId      String    @db.Uuid
+  questionId     String    @db.Uuid
+  quizId         String    @db.Uuid
+  selectedAnswer String?   @db.Text
+  isCorrect      Boolean?
+  isSkipped      Boolean   @default(false)
+  answeredAt     DateTime? @db.Timestamptz(6)
+
+  attempt  QuizAttempt  @relation(fields: [attemptId, quizId], references: [id, quizId], onDelete: Cascade)
+  question QuizQuestion @relation(fields: [questionId, quizId], references: [id, quizId], onDelete: Restrict)
+
+  @@unique([attemptId, questionId])
+  @@index([quizId, questionId])
+  @@map("quiz_attempt_answers")
+}
