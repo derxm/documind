@@ -1,7 +1,61 @@
+import { z } from 'zod';
+
+const PLACEHOLDER_SECRETS = new Set([
+  'replace_with_a_cryptographically_random_secret_at_least_32_chars',
+  'your_jwt_access_secret_here',
+  'changeme',
+  'secret',
+]);
+
+const envSchema = z.object({
+  PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
+  CLIENT_URL: z.string().url('CLIENT_URL must be a valid URL').default('http://localhost:5173'),
+  TRUST_PROXY: z.coerce.number().int().min(0).default(0),
+
+  JWT_ACCESS_SECRET: z
+    .string({ required_error: 'JWT_ACCESS_SECRET is required' })
+    .min(32, 'JWT_ACCESS_SECRET must be at least 32 characters long')
+    .refine((val) => !PLACEHOLDER_SECRETS.has(val.trim()), {
+      message: 'JWT_ACCESS_SECRET must not use a placeholder value',
+    }),
+  JWT_ACCESS_EXPIRES_IN: z.string().min(1).default('15m'),
+  REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().min(1).max(90).default(7),
+
+  COOKIE_SECURE: z.enum(['true', 'false']).optional(),
+  COOKIE_SAMESITE: z.enum(['lax', 'strict', 'none']).default('lax'),
+
+  OPENAI_API_KEY: z.string().optional().default(''),
+});
+
+const parsed = envSchema.safeParse(process.env);
+
+if (!parsed.success) {
+  const formatted = parsed.error.issues
+    .map((issue) => `  - ${issue.path.join('.') || 'env'}: ${issue.message}`)
+    .join('\n');
+  console.error(`[DocuMind AI] Invalid environment configuration:\n${formatted}`);
+  process.exit(1);
+}
+
+const data = parsed.data;
+
 export const env = {
-  PORT: process.env.PORT || 3000,
-  NODE_ENV: process.env.NODE_ENV || 'development',
-  DATABASE_URL: process.env.DATABASE_URL || '',
-  CLIENT_URL: process.env.CLIENT_URL || 'http://localhost:5173',
-  OPENAI_API_KEY: process.env.OPENAI_API_KEY || '',
+  PORT: data.PORT,
+  NODE_ENV: data.NODE_ENV,
+  DATABASE_URL: data.DATABASE_URL,
+  CLIENT_URL: data.CLIENT_URL,
+  TRUST_PROXY: data.TRUST_PROXY,
+  JWT_ACCESS_SECRET: data.JWT_ACCESS_SECRET,
+  JWT_ACCESS_EXPIRES_IN: data.JWT_ACCESS_EXPIRES_IN,
+  REFRESH_TOKEN_TTL_DAYS: data.REFRESH_TOKEN_TTL_DAYS,
+  COOKIE_SECURE:
+    data.COOKIE_SECURE !== undefined
+      ? data.COOKIE_SECURE === 'true'
+      : data.NODE_ENV === 'production',
+  COOKIE_SAMESITE: data.COOKIE_SAMESITE,
+  OPENAI_API_KEY: data.OPENAI_API_KEY,
 };
+
+export default env;
