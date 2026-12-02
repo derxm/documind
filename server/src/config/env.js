@@ -16,8 +16,9 @@ const envSchema = z.object({
 
   JWT_ACCESS_SECRET: z
     .string({ required_error: 'JWT_ACCESS_SECRET is required' })
+    .trim()
     .min(32, 'JWT_ACCESS_SECRET must be at least 32 characters long')
-    .refine((val) => !PLACEHOLDER_SECRETS.has(val.trim()), {
+    .refine((val) => !PLACEHOLDER_SECRETS.has(val.toLowerCase()), {
       message: 'JWT_ACCESS_SECRET must not use a placeholder value',
     }),
   JWT_ACCESS_EXPIRES_IN: z.string().min(1).default('15m'),
@@ -27,6 +28,19 @@ const envSchema = z.object({
   COOKIE_SAMESITE: z.enum(['lax', 'strict', 'none']).default('lax'),
 
   OPENAI_API_KEY: z.string().optional().default(''),
+}).superRefine((val, ctx) => {
+  const cookieSecure =
+    val.COOKIE_SECURE !== undefined
+      ? val.COOKIE_SECURE === 'true'
+      : val.NODE_ENV === 'production';
+
+  if (val.COOKIE_SAMESITE === 'none' && !cookieSecure) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['COOKIE_SECURE'],
+      message: 'COOKIE_SECURE=true is required when COOKIE_SAMESITE=none',
+    });
+  }
 });
 
 const parsed = envSchema.safeParse(process.env);
