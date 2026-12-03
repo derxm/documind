@@ -20,6 +20,35 @@ function isRefreshExcludedUrl(url = '') {
   return REFRESH_EXCLUDED_PATHS.some((path) => normalizedPath.endsWith(path));
 }
 
+function getAuthorizationHeader(headers) {
+  if (!headers) {
+    return null;
+  }
+  if (typeof headers.get === 'function') {
+    return headers.get('Authorization') || headers.get('authorization') || null;
+  }
+  return headers.Authorization || headers.authorization || null;
+}
+
+function setAuthorizationHeader(headers, value) {
+  if (!headers) {
+    return;
+  }
+  if (typeof headers.set === 'function') {
+    headers.set('Authorization', value);
+  } else {
+    headers.Authorization = value;
+  }
+}
+
+function extractBearerToken(authHeader) {
+  if (typeof authHeader !== 'string') {
+    return null;
+  }
+  const match = authHeader.trim().match(/^Bearer\s+(\S+)$/i);
+  return match ? match[1] : null;
+}
+
 /**
  * Shared single-flight refresh operation.
  * Uses raw axios directly so it never triggers api's request/response interceptors.
@@ -79,17 +108,8 @@ api.interceptors.request.use(
     const token = getAccessToken();
     if (token) {
       config.headers = config.headers || {};
-      const hasAuthHeader =
-        typeof config.headers.get === 'function'
-          ? Boolean(config.headers.get('Authorization'))
-          : Boolean(config.headers.Authorization || config.headers.authorization);
-
-      if (!hasAuthHeader) {
-        if (typeof config.headers.set === 'function') {
-          config.headers.set('Authorization', `Bearer ${token}`);
-        } else {
-          config.headers.Authorization = `Bearer ${token}`;
-        }
+      if (!getAuthorizationHeader(config.headers)) {
+        setAuthorizationHeader(config.headers, `Bearer ${token}`);
       }
     }
     return config;
@@ -97,7 +117,7 @@ api.interceptors.request.use(
   (error) => Promise.reject(error)
 );
 
-// Response interceptor: handle 401 with single-flight refresh & safe single retry
+// Response interceptor: handle 401 with delayed-token check, single-flight refresh & safe single retry
 api.interceptors.response.use(
   (response) => response,
   async (error) => {
@@ -115,14 +135,19 @@ api.interceptors.response.use(
 
     originalRequest._retry = true;
 
+    const requestToken = extractBearerToken(getAuthorizationHeader(originalRequest.headers));
+    const currentToken = getAccessToken();
+
+    if (requestToken && currentToken && requestToken !== currentToken) {
+      originalRequest.headers = originalRequest.headers || {};
+      setAuthorizationHeader(originalRequest.headers, `Bearer ${currentToken}`);
+      return api(originalRequest);
+    }
+
     try {
       const { accessToken } = await refreshAccessToken();
       originalRequest.headers = originalRequest.headers || {};
-      if (typeof originalRequest.headers.set === 'function') {
-        originalRequest.headers.set('Authorization', `Bearer ${accessToken}`);
-      } else {
-        originalRequest.headers.Authorization = `Bearer ${accessToken}`;
-      }
+      setAuthorizationHeader(originalRequest.headers, `Bearer ${accessToken}`);
       return api(originalRequest);
     } catch (refreshError) {
       return Promise.reject(refreshError);
