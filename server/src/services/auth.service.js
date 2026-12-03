@@ -251,6 +251,29 @@ export async function refreshUserSession({
     });
 
     if (claimResult.count !== 1) {
+      const latestToken = await tx.refreshToken.findUnique({
+        where: { id: existingToken.id },
+        select: {
+          revokedAt: true,
+          replacedByTokenId: true,
+          tokenFamily: true,
+        },
+      });
+
+      if (
+        latestToken &&
+        latestToken.revokedAt !== null &&
+        latestToken.replacedByTokenId !== null
+      ) {
+        await tx.refreshToken.updateMany({
+          where: {
+            tokenFamily: latestToken.tokenFamily,
+            revokedAt: null,
+          },
+          data: { revokedAt: now },
+        });
+      }
+
       return { ok: false };
     }
 
