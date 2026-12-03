@@ -356,3 +356,51 @@ export async function logoutAllUserSessions(userId) {
     },
   });
 }
+
+/**
+ * Fetch the sanitized profile of the currently authenticated active user.
+ *
+ * @param {string} userId
+ * @returns {Promise<Object>}
+ */
+export async function getAuthenticatedUser(userId) {
+  if (typeof userId !== 'string' || userId.trim().length === 0) {
+    throw new AppError('Authentication required', 401, {
+      code: 'UNAUTHORIZED',
+    });
+  }
+
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: {
+      id: true,
+      email: true,
+      fullName: true,
+      avatarUrl: true,
+      status: true,
+      emailVerifiedAt: true,
+      lastLoginAt: true,
+      createdAt: true,
+      updatedAt: true,
+      deletedAt: true,
+    },
+  });
+
+  if (!user || user.deletedAt !== null || user.status !== UserStatus.ACTIVE) {
+    throw new AppError('Authentication required', 401, {
+      code: 'UNAUTHORIZED',
+    });
+  }
+
+  return {
+    id: user.id,
+    email: user.email,
+    fullName: user.fullName,
+    avatarUrl: user.avatarUrl,
+    status: user.status,
+    emailVerifiedAt: user.emailVerifiedAt,
+    lastLoginAt: user.lastLoginAt,
+    createdAt: user.createdAt,
+    updatedAt: user.updatedAt,
+  };
+}

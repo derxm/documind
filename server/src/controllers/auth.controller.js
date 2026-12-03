@@ -7,6 +7,7 @@ import {
   refreshUserSession,
   logoutUser,
   logoutAllUserSessions,
+  getAuthenticatedUser,
 } from '../services/auth.service.js';
 import {
   REFRESH_TOKEN_COOKIE_NAME,
@@ -117,5 +118,16 @@ export const logoutAll = asyncHandler(async (req, res) => {
   res.status(200).json({
     status: 'success',
     message: 'Logged out from all sessions successfully',
+  });
+});
+
+export const getMe = asyncHandler(async (req, res) => {
+  const user = await getAuthenticatedUser(req.user.id);
+
+  res.status(200).json({
+    status: 'success',
+    data: {
+      user,
+    },
   });
 });
