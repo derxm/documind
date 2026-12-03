@@ -1,7 +1,13 @@
 import { AppError } from '../utils/AppError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { registerSchema, loginSchema } from '../validators/auth.validator.js';
-import { registerUser, loginUser, refreshUserSession } from '../services/auth.service.js';
+import {
+  registerUser,
+  loginUser,
+  refreshUserSession,
+  logoutUser,
+  logoutAllUserSessions,
+} from '../services/auth.service.js';
 import {
   REFRESH_TOKEN_COOKIE_NAME,
   setRefreshTokenCookie,
@@ -90,4 +96,26 @@ export const refresh = asyncHandler(async (req, res) => {
     }
     throw error;
   }
+});
+
+export const logout = asyncHandler(async (req, res) => {
+  const rawRefreshToken = req.cookies?.[REFRESH_TOKEN_COOKIE_NAME];
+
+  await logoutUser(rawRefreshToken);
+  clearRefreshTokenCookie(res);
+
+  res.status(200).json({
+    status: 'success',
+    message: 'Logged out successfully',
+  });
+});
+
+export const logoutAll = asyncHandler(async (req, res) => {
+  await logoutAllUserSessions(req.user.id);
+  clearRefreshTokenCookie(res);
+
+  res.status(200).json({
+    status: 'success',
+    message: 'Logged out from all sessions successfully',
+  });
 });

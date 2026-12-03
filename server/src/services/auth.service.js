@@ -308,3 +308,51 @@ export async function refreshUserSession({
     refreshToken: newRawRefreshToken,
   };
 }
+
+/**
+ * Revoke a single refresh token session idempotently without revoking its token family.
+ *
+ * @param {string|null|undefined} rawRefreshToken
+ * @returns {Promise<void>}
+ */
+export async function logoutUser(rawRefreshToken) {
+  if (typeof rawRefreshToken !== 'string' || rawRefreshToken.trim().length === 0) {
+    return;
+  }
+
+  const tokenHash = hashRefreshToken(rawRefreshToken);
+
+  await prisma.refreshToken.updateMany({
+    where: {
+      tokenHash,
+      revokedAt: null,
+    },
+    data: {
+      revokedAt: new Date(),
+    },
+  });
+}
+
+/**
+ * Revoke all active refresh token sessions across all token families for an authenticated user.
+ *
+ * @param {string} userId
+ * @returns {Promise<void>}
+ */
+export async function logoutAllUserSessions(userId) {
+  if (typeof userId !== 'string' || userId.trim().length === 0) {
+    throw new AppError('Authentication required', 401, {
+      code: 'UNAUTHORIZED',
+    });
+  }
+
+  await prisma.refreshToken.updateMany({
+    where: {
+      userId,
+      revokedAt: null,
+    },
+    data: {
+      revokedAt: new Date(),
+    },
+  });
+}
