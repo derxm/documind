@@ -5,11 +5,16 @@ import { Routes, Route } from 'react-router-dom';
 import MainLayout from './layouts/MainLayout';
 import DashboardLayout from './layouts/DashboardLayout';
 import { ProtectedRoute } from './components/auth/ProtectedRoute';
+import { PublicOnlyRoute } from './components/auth/PublicOnlyRoute';
 import { DocumentProvider } from './context/DocumentContext';
 
 // Public Pages
 import HomePage from './pages/HomePage';
 import NotFoundPage from './pages/NotFoundPage';
+
+// Auth Pages
+import LoginPage from './pages/auth/LoginPage';
+import RegisterPage from './pages/auth/RegisterPage';
 
 // Authenticated Dashboard Pages
 import DashboardPage from './pages/dashboard/DashboardPage';
@@ -25,6 +30,12 @@ function App() {
       {/* Public Marketing Route */}
       <Route element={<MainLayout />}>
         <Route path="/" element={<HomePage />} />
+      </Route>
+
+      {/* Public-Only Authentication Routes */}
+      <Route element={<PublicOnlyRoute />}>
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/register" element={<RegisterPage />} />
       </Route>
 
       {/* Authenticated Application Dashboard Routes */}
