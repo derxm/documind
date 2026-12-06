@@ -1,9 +1,10 @@
 import React from 'react';
-import { Routes, Route, Navigate } from 'react-router-dom';
+import { Routes, Route } from 'react-router-dom';
 
-// Layouts
+// Layouts & Route Guards
 import MainLayout from './layouts/MainLayout';
 import DashboardLayout from './layouts/DashboardLayout';
+import { ProtectedRoute } from './components/auth/ProtectedRoute';
 import { DocumentProvider } from './context/DocumentContext';
 
 // Public Pages
@@ -27,13 +28,21 @@ function App() {
       </Route>
 
       {/* Authenticated Application Dashboard Routes */}
-      <Route element={<DocumentProvider><DashboardLayout /></DocumentProvider>}>
-        <Route path="/dashboard" element={<DashboardPage />} />
-        <Route path="/documents" element={<DocumentsPage />} />
-        <Route path="/assistant" element={<AssistantPage />} />
-        <Route path="/study-notes" element={<StudyNotesPage />} />
-        <Route path="/quiz-generator" element={<QuizGeneratorPage />} />
-        <Route path="/settings" element={<SettingsPage />} />
+      <Route element={<ProtectedRoute />}>
+        <Route
+          element={
+            <DocumentProvider>
+              <DashboardLayout />
+            </DocumentProvider>
+          }
+        >
+          <Route path="/dashboard" element={<DashboardPage />} />
+          <Route path="/documents" element={<DocumentsPage />} />
+          <Route path="/assistant" element={<AssistantPage />} />
+          <Route path="/study-notes" element={<StudyNotesPage />} />
+          <Route path="/quiz-generator" element={<QuizGeneratorPage />} />
+          <Route path="/settings" element={<SettingsPage />} />
+        </Route>
       </Route>
 
       {/* Global Fallback 404 */}
