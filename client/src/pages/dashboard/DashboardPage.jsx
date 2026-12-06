@@ -10,17 +10,21 @@ import {
   quickActionsData,
 } from '../../components/dashboard/overview';
 import { useDocumentContext } from '../../context/DocumentContext';
+import { useAuth } from '../../context/AuthContext';
+import { getDisplayName, getFirstName } from '../../components/auth/UserAvatar';
 
 /**
  * Complete, production-grade Dashboard Overview Page.
  */
 export function DashboardPage() {
   const { totalDocuments } = useDocumentContext();
+  const { user } = useAuth();
+  const greetingName = getFirstName(user) || getDisplayName(user);
 
   return (
     <div className="space-y-8 pb-10">
       {/* 1. Welcome Hero Section */}
-      <WelcomeSection userName="Alex" />
+      <WelcomeSection userName={greetingName} />
 
       {/* 2. Key Metrics & Statistics Grid */}
       <section aria-labelledby="overview-stats-heading">

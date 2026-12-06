@@ -3,6 +3,7 @@ import { Save, Camera, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { Card, CardHeader, CardContent, CardFooter, Button, Badge } from '../../index';
 import Toast from '../../Toast';
 import { useToast } from '../../../hooks/useToast';
+import { UserAvatar } from '../../auth/UserAvatar';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -50,9 +51,6 @@ export function ProfileSettings({ profile, onSave }) {
     setTimeout(() => setSaved(false), 3000);
   };
 
-  // Derive initials for avatar
-  const initials = form.name.trim().split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase() || 'AM';
-
   const inputBase = 'w-full bg-background border rounded-xl px-3.5 py-2.5 text-sm text-text-primary placeholder:text-text-secondary/60 focus:outline-none focus:ring-4 transition-all duration-200';
   const inputNormal = 'border-border focus:border-accent focus:ring-accent/10';
   const inputErr    = 'border-red-300 focus:border-red-500 focus:ring-red-500/10';
@@ -75,9 +73,12 @@ export function ProfileSettings({ profile, onSave }) {
           {/* Avatar row */}
           <div className="flex items-center gap-5">
             <div className="relative shrink-0">
-              <div className="h-20 w-20 rounded-2xl bg-primary text-white text-xl font-bold flex items-center justify-center shadow-subtle select-none">
-                {initials}
-              </div>
+              <UserAvatar
+                fullName={form.name}
+                email={form.email}
+                avatarUrl={profile.avatarUrl}
+                sizeClass="h-20 w-20 rounded-2xl text-xl shadow-subtle"
+              />
               <button
                 type="button"
                 onClick={() => showToast('Avatar upload is not available until file storage is connected.')}

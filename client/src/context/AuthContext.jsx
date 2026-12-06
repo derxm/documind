@@ -4,6 +4,7 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import authService from '../services/authService';
@@ -38,7 +39,10 @@ function extractAuthErrorMessage(error, fallbackMessage) {
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [isInitializing, setIsInitializing] = useState(true);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [authError, setAuthError] = useState(null);
+  const sessionVersionRef = useRef(0);
+  const logoutInFlightRef = useRef(null);
 
   const clearAuthError = useCallback(() => {
     setAuthError(null);
@@ -47,6 +51,7 @@ export function AuthProvider({ children }) {
   // Register terminal authentication-failure handler without clobbering newer registrations
   useEffect(() => {
     const handleAuthFailure = () => {
+      sessionVersionRef.current += 1;
       setUser(null);
     };
 
@@ -91,11 +96,17 @@ export function AuthProvider({ children }) {
   }, []);
 
   const login = useCallback(async ({ email, password }) => {
+    if (logoutInFlightRef.current) {
+      await logoutInFlightRef.current;
+    }
     setAuthError(null);
+    const opVersion = ++sessionVersionRef.current;
     try {
       const data = await authService.login({ email, password });
       const authenticatedUser = data?.user ?? null;
-      setUser(authenticatedUser);
+      if (sessionVersionRef.current === opVersion) {
+        setUser(authenticatedUser);
+      }
       return authenticatedUser;
     } catch (error) {
       const message = extractAuthErrorMessage(
@@ -108,11 +119,17 @@ export function AuthProvider({ children }) {
   }, []);
 
   const register = useCallback(async ({ fullName, email, password }) => {
+    if (logoutInFlightRef.current) {
+      await logoutInFlightRef.current;
+    }
     setAuthError(null);
+    const opVersion = ++sessionVersionRef.current;
     try {
       const data = await authService.register({ fullName, email, password });
       const authenticatedUser = data?.user ?? null;
-      setUser(authenticatedUser);
+      if (sessionVersionRef.current === opVersion) {
+        setUser(authenticatedUser);
+      }
       return authenticatedUser;
     } catch (error) {
       const message = extractAuthErrorMessage(
@@ -125,27 +142,60 @@ export function AuthProvider({ children }) {
   }, []);
 
   const logout = useCallback(async () => {
-    setAuthError(null);
-    try {
-      await authService.logout();
-    } catch {
-      // Local authentication must still be cleared if the network request fails
-    } finally {
-      clearAccessToken();
-      setUser(null);
+    if (logoutInFlightRef.current) {
+      return logoutInFlightRef.current;
     }
+
+    setAuthError(null);
+    setIsLoggingOut(true);
+    const opVersion = ++sessionVersionRef.current;
+
+    const promise = (async () => {
+      try {
+        await authService.logout();
+        return { networkError: false };
+      } catch (error) {
+        return { networkError: !error?.response };
+      } finally {
+        if (sessionVersionRef.current === opVersion) {
+          clearAccessToken();
+          setUser(null);
+        }
+        logoutInFlightRef.current = null;
+        setIsLoggingOut(false);
+      }
+    })();
+
+    logoutInFlightRef.current = promise;
+    return promise;
   }, []);
 
   const logoutAll = useCallback(async () => {
-    setAuthError(null);
-    try {
-      await authService.logoutAll();
-    } catch {
-      // Local authentication must still be cleared if the network request fails
-    } finally {
-      clearAccessToken();
-      setUser(null);
+    if (logoutInFlightRef.current) {
+      return logoutInFlightRef.current;
     }
+
+    setAuthError(null);
+    setIsLoggingOut(true);
+    const opVersion = ++sessionVersionRef.current;
+
+    const promise = (async () => {
+      try {
+        await authService.logoutAll();
+      } catch {
+        // Local authentication must still be cleared if the network request fails
+      } finally {
+        if (sessionVersionRef.current === opVersion) {
+          clearAccessToken();
+          setUser(null);
+        }
+        logoutInFlightRef.current = null;
+        setIsLoggingOut(false);
+      }
+    })();
+
+    logoutInFlightRef.current = promise;
+    return promise;
   }, []);
 
   const isAuthenticated = Boolean(user);
@@ -155,6 +205,7 @@ export function AuthProvider({ children }) {
       user,
       isAuthenticated,
       isInitializing,
+      isLoggingOut,
       authError,
       login,
       register,
@@ -166,6 +217,7 @@ export function AuthProvider({ children }) {
       user,
       isAuthenticated,
       isInitializing,
+      isLoggingOut,
       authError,
       login,
       register,

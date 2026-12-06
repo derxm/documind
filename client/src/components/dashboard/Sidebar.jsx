@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   Sparkles,
   LayoutDashboard,
@@ -15,6 +15,8 @@ import {
 import SidebarItem from './SidebarItem';
 import { Button } from '../Button';
 import { Badge } from '../Badge';
+import { useAuth } from '../../context/AuthContext';
+import { UserAvatar, getDisplayName } from '../auth/UserAvatar';
 
 const navItems = [
   {
@@ -57,6 +59,8 @@ const navItems = [
  * @param {Function} [props.onItemClick] - Called when a nav link is clicked (e.g. to close mobile drawer)
  */
 export function Sidebar({ onItemClick }) {
+  const { user, logout, isLoggingOut } = useAuth();
+  const navigate = useNavigate();
   const [toast, setToast]   = useState(null);
   const toastTimerRef       = useRef(null);
 
@@ -70,9 +74,15 @@ export function Sidebar({ onItemClick }) {
     toastTimerRef.current = setTimeout(() => setToast(null), 3500);
   };
 
-  const handleLogout = () => {
-    showToast('Sign-out will be available once authentication is connected.');
+  const handleLogout = async () => {
+    if (isLoggingOut) return;
+    onItemClick?.();
+    await logout();
+    navigate('/login', { replace: true });
   };
+
+  const displayName = getDisplayName(user);
+  const displayEmail = user?.email || '';
 
   return (
     <div className="flex flex-col h-full bg-surface border-r border-border select-none">
@@ -150,25 +160,33 @@ export function Sidebar({ onItemClick }) {
         {/* User Profile Section & Logout */}
         <div className="flex items-center justify-between p-2 rounded-xl bg-surface border border-border-subtle">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="h-9 w-9 rounded-full bg-primary flex items-center justify-center text-white text-xs font-bold shrink-0">
-              AM
-            </div>
+            <UserAvatar
+              fullName={user?.fullName}
+              email={user?.email}
+              avatarUrl={user?.avatarUrl}
+              sizeClass="h-9 w-9 rounded-full text-xs"
+            />
             <div className="min-w-0">
               <p className="text-xs font-semibold text-primary truncate leading-tight">
-                Alex Morgan
+                {displayName}
               </p>
-              <p className="text-[11px] text-text-secondary truncate leading-tight">
-                alex@documind.ai
-              </p>
+              {displayEmail && (
+                <p className="text-[11px] text-text-secondary truncate leading-tight">
+                  {displayEmail}
+                </p>
+              )}
             </div>
           </div>
 
           <button
+            type="button"
             onClick={handleLogout}
+            disabled={isLoggingOut}
             title="Log Out"
-            className="p-1.5 text-text-secondary hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors shrink-0"
+            aria-label="Log out"
+            className="p-1.5 text-text-secondary hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors shrink-0 disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-accent"
           >
-            <LogOut className="h-4 w-4" />
+            <LogOut className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
       </div>

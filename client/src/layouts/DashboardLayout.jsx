@@ -3,6 +3,8 @@ import { Outlet, useLocation } from 'react-router-dom';
 import Sidebar from '../components/dashboard/Sidebar';
 import MobileSidebar from '../components/dashboard/MobileSidebar';
 import DashboardHeader from '../components/dashboard/DashboardHeader';
+import { LoadingSpinner } from '../components';
+import { useAuth } from '../context/AuthContext';
 
 /**
  * Production-ready Dashboard Layout for authenticated views.
@@ -10,6 +12,7 @@ import DashboardHeader from '../components/dashboard/DashboardHeader';
 export function DashboardLayout() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const location = useLocation();
+  const { isLoggingOut } = useAuth();
 
   // Automatically close mobile menu when route changes
   useEffect(() => {
@@ -18,6 +21,16 @@ export function DashboardLayout() {
 
   return (
     <div className="min-h-screen bg-background text-text-primary flex flex-col antialiased overflow-x-hidden">
+      {isLoggingOut && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed inset-0 z-50 bg-background/80 backdrop-blur-sm flex flex-col items-center justify-center gap-3"
+        >
+          <LoadingSpinner size="lg" variant="accent" aria-hidden="true" />
+          <p className="text-sm font-medium text-primary">Signing out...</p>
+        </div>
+      )}
       {/* 1. Mobile Slide-out Drawer */}
       <MobileSidebar
         isOpen={mobileMenuOpen}

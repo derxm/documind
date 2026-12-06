@@ -1,58 +1,65 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { User, SlidersHorizontal, Bell, Shield, CreditCard } from 'lucide-react';
 
-import { ProfileSettings }      from '../../components/dashboard/settings/ProfileSettings';
-import { PreferencesSettings }  from '../../components/dashboard/settings/PreferencesSettings';
+import { ProfileSettings } from '../../components/dashboard/settings/ProfileSettings';
+import { PreferencesSettings } from '../../components/dashboard/settings/PreferencesSettings';
 import { NotificationsSettings } from '../../components/dashboard/settings/NotificationsSettings';
-import { SecuritySettings }     from '../../components/dashboard/settings/SecuritySettings';
+import { SecuritySettings } from '../../components/dashboard/settings/SecuritySettings';
 import { SubscriptionSettings } from '../../components/dashboard/settings/SubscriptionSettings';
+import { useAuth } from '../../context/AuthContext';
 
 // ---------------------------------------------------------------------------
 // Initial state — shared across all panels
 // ---------------------------------------------------------------------------
-const INITIAL_PROFILE = {
-  name:     'Alex Morgan',
-  username: 'alexmorgan',
-  email:    'alex@example.com',
-  bio:      'Student and lifelong learner.',
-};
-
 const INITIAL_PREFS = {
-  theme:            'light',
-  language:         'en',
-  defaultFormat:    'PDF',
-  defaultDifficulty:'Medium',
+  theme: 'light',
+  language: 'en',
+  defaultFormat: 'PDF',
+  defaultDifficulty: 'Medium',
   compactDashboard: false,
 };
 
 const INITIAL_NOTIFICATIONS = {
   docProcessing: true,
-  aiSummaries:   true,
-  studyReminders:false,
-  quizResults:   true,
-  productUpdates:false,
+  aiSummaries: true,
+  studyReminders: false,
+  quizResults: true,
+  productUpdates: false,
 };
 
 // ---------------------------------------------------------------------------
 // Tab definitions
 // ---------------------------------------------------------------------------
 const TABS = [
-  { id: 'profile',       label: 'Profile',       Icon: User },
-  { id: 'preferences',   label: 'Preferences',   Icon: SlidersHorizontal },
+  { id: 'profile', label: 'Profile', Icon: User },
+  { id: 'preferences', label: 'Preferences', Icon: SlidersHorizontal },
   { id: 'notifications', label: 'Notifications', Icon: Bell },
-  { id: 'security',      label: 'Security',      Icon: Shield },
-  { id: 'subscription',  label: 'Subscription',  Icon: CreditCard },
+  { id: 'security', label: 'Security', Icon: Shield },
+  { id: 'subscription', label: 'Subscription', Icon: CreditCard },
 ];
 
 // ---------------------------------------------------------------------------
 // SettingsPage
 // ---------------------------------------------------------------------------
 export function SettingsPage() {
-  const [activeTab, setActiveTab]       = useState('profile');
-  const [profile, setProfile]           = useState(INITIAL_PROFILE);
-  const [prefs, setPrefs]               = useState(INITIAL_PREFS);
+  const { user } = useAuth();
+  const [activeTab, setActiveTab] = useState('profile');
+  const [profileOverrides, setProfileOverrides] = useState(null);
+  const [prefs, setPrefs] = useState(INITIAL_PREFS);
   const [notifications, setNotifications] = useState(INITIAL_NOTIFICATIONS);
   const tabRefs = useRef({});
+
+  useEffect(() => {
+    setProfileOverrides(null);
+  }, [user?.id]);
+
+  const profile = profileOverrides || {
+    name: user?.fullName || '',
+    username: user?.email ? user.email.split('@')[0] : '',
+    email: user?.email || '',
+    avatarUrl: user?.avatarUrl || null,
+    bio: '',
+  };
 
   const handleTabKeyDown = (event, currentIndex) => {
     let nextIndex = currentIndex;
@@ -109,11 +116,10 @@ export function SettingsPage() {
               tabIndex={activeTab === id ? 0 : -1}
               onClick={() => setActiveTab(id)}
               onKeyDown={(event) => handleTabKeyDown(event, index)}
-              className={`flex items-center gap-1.5 lg:gap-3 px-3.5 lg:px-4 py-2 lg:py-2.5 rounded-xl text-xs lg:text-sm font-medium text-left whitespace-nowrap transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-accent shrink-0 lg:w-full ${
-                activeTab === id
-                  ? 'bg-accent text-white shadow-subtle'
-                  : 'text-text-secondary hover:text-primary hover:bg-background-subtle'
-              }`}
+              className={`flex items-center gap-1.5 lg:gap-3 px-3.5 lg:px-4 py-2 lg:py-2.5 rounded-xl text-xs lg:text-sm font-medium text-left whitespace-nowrap transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-accent shrink-0 lg:w-full ${activeTab === id
+                ? 'bg-accent text-white shadow-subtle'
+                : 'text-text-secondary hover:text-primary hover:bg-background-subtle'
+                }`}
             >
               <Icon className="h-3.5 w-3.5 lg:h-4 lg:w-4 shrink-0" aria-hidden="true" />
               {label}
@@ -135,7 +141,7 @@ export function SettingsPage() {
               hidden={activeTab !== id}
             >
               {activeTab === id && id === 'profile' && (
-                <ProfileSettings profile={profile} onSave={setProfile} />
+                <ProfileSettings key={user?.id || 'profile'} profile={profile} onSave={setProfileOverrides} />
               )}
               {activeTab === id && id === 'preferences' && (
                 <PreferencesSettings prefs={prefs} onSave={setPrefs} />

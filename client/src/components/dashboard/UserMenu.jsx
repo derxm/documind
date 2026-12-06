@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   User,
   Settings,
@@ -11,12 +11,19 @@ import {
 import { Badge } from '../Badge';
 import Toast from '../Toast';
 import { useToast } from '../../hooks/useToast';
+import { useAuth } from '../../context/AuthContext';
+import { UserAvatar, getDisplayName } from '../auth/UserAvatar';
 
 export function UserMenu() {
+  const { user, logout, isLoggingOut } = useAuth();
+  const navigate = useNavigate();
   const [isOpen, setIsOpen] = useState(false);
   const menuRef = useRef(null);
   const triggerRef = useRef(null);
   const [toast, showToast] = useToast();
+
+  const displayName = getDisplayName(user);
+  const displayEmail = user?.email || '';
 
   // Close dropdown when clicking outside
   useEffect(() => {
@@ -40,9 +47,11 @@ export function UserMenu() {
     };
   }, [isOpen]);
 
-  const handleLogout = () => {
-    showToast('Sign-out is not available in this demonstration. You are still signed in.');
+  const handleLogout = async () => {
+    if (isLoggingOut) return;
     setIsOpen(false);
+    await logout();
+    navigate('/login', { replace: true });
   };
 
   return (
@@ -55,15 +64,18 @@ export function UserMenu() {
         onClick={() => setIsOpen(!isOpen)}
         aria-expanded={isOpen}
         aria-controls="account-menu"
-        aria-label="Open account menu for Alex Morgan"
+        aria-label={`Open account menu for ${displayName}`}
         className="flex items-center gap-2.5 p-1.5 rounded-xl hover:bg-background transition-colors focus:outline-none focus:ring-2 focus:ring-accent select-none"
       >
-        <div className="h-9 w-9 rounded-full bg-primary flex items-center justify-center text-white text-xs font-bold shadow-subtle">
-          AM
-        </div>
+        <UserAvatar
+          fullName={user?.fullName}
+          email={user?.email}
+          avatarUrl={user?.avatarUrl}
+          sizeClass="h-9 w-9 rounded-full text-xs shadow-subtle"
+        />
         <div className="hidden md:flex flex-col text-left">
           <span className="text-xs font-semibold text-primary leading-tight">
-            Alex Morgan
+            {displayName}
           </span>
           <span className="text-[11px] text-text-secondary leading-tight">
             Pro Plan
@@ -87,14 +99,16 @@ export function UserMenu() {
           {/* Header Info */}
           <div className="px-4 py-2.5 border-b border-border-subtle">
             <div className="flex items-center justify-between mb-1">
-              <span className="text-xs font-bold text-primary">Alex Morgan</span>
+              <span className="text-xs font-bold text-primary truncate">{displayName}</span>
               <Badge variant="accent" size="sm">
                 Pro
               </Badge>
             </div>
-            <p className="text-[11px] text-text-secondary truncate">
-              alex@documind.ai
-            </p>
+            {displayEmail && (
+              <p className="text-[11px] text-text-secondary truncate">
+                {displayEmail}
+              </p>
+            )}
           </div>
 
           {/* Links */}
@@ -141,11 +155,13 @@ export function UserMenu() {
             </button>
 
             <button
+              type="button"
               onClick={handleLogout}
-              className="w-full flex items-center gap-2.5 px-4 py-2 text-xs font-medium text-red-600 hover:bg-red-50 transition-colors text-left"
+              disabled={isLoggingOut}
+              className="w-full flex items-center gap-2.5 px-4 py-2 text-xs font-medium text-red-600 hover:bg-red-50 transition-colors text-left disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <LogOut className="h-4 w-4" />
-              <span>Log Out</span>
+              <span>{isLoggingOut ? 'Logging out...' : 'Log Out'}</span>
             </button>
           </div>
       </div>

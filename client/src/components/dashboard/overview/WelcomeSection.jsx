@@ -7,10 +7,11 @@ import { Button, Badge } from '../../index';
  * Personalized Welcome Hero Section.
  *
  * @param {Object} props
- * @param {string} [props.userName='Alex']
+ * @param {string} [props.userName='']
  */
-export function WelcomeSection({ userName = 'Alex' }) {
+export function WelcomeSection({ userName = '' }) {
   const navigate = useNavigate();
+  const trimmedName = typeof userName === 'string' ? userName.trim() : '';
 
   return (
     <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-primary via-primary-hover to-primary p-6 sm:p-8 text-white shadow-card border border-primary/20">
@@ -34,7 +35,7 @@ export function WelcomeSection({ userName = 'Alex' }) {
           </div>
 
           <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
-            Welcome back, {userName} 👋
+            {trimmedName ? `Welcome back, ${trimmedName} 👋` : 'Welcome back 👋'}
           </h2>
 
           <p className="text-sm text-slate-300 leading-relaxed">
