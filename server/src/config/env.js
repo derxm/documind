@@ -3,6 +3,8 @@ import { z } from 'zod';
 const PLACEHOLDER_SECRETS = new Set([
   'replace_with_a_cryptographically_random_secret_at_least_32_chars',
   'your_jwt_access_secret_here',
+  'your_supabase_service_role_key_here',
+  'https://your-project-ref.supabase.co',
   'changeme',
   'secret',
 ]);
@@ -26,6 +28,32 @@ const envSchema = z.object({
 
   COOKIE_SECURE: z.enum(['true', 'false']).optional(),
   COOKIE_SAMESITE: z.enum(['lax', 'strict', 'none']).default('lax'),
+
+  SUPABASE_URL: z
+    .string({ required_error: 'SUPABASE_URL is required' })
+    .trim()
+    .url('SUPABASE_URL must be a valid URL')
+    .refine(
+      (val) => {
+        const lower = val.toLowerCase();
+        return (
+          (lower.startsWith('https://') || lower.startsWith('http://')) &&
+          !PLACEHOLDER_SECRETS.has(lower)
+        );
+      },
+      { message: 'SUPABASE_URL must be a valid non-placeholder HTTP(S) URL' }
+    ),
+  SUPABASE_SERVICE_ROLE_KEY: z
+    .string({ required_error: 'SUPABASE_SERVICE_ROLE_KEY is required' })
+    .trim()
+    .min(1, 'SUPABASE_SERVICE_ROLE_KEY is required')
+    .refine((val) => !PLACEHOLDER_SECRETS.has(val.toLowerCase()), {
+      message: 'SUPABASE_SERVICE_ROLE_KEY must not use a placeholder value',
+    }),
+  SUPABASE_STORAGE_BUCKET: z
+    .string({ required_error: 'SUPABASE_STORAGE_BUCKET is required' })
+    .trim()
+    .min(1, 'SUPABASE_STORAGE_BUCKET is required'),
 
   OPENAI_API_KEY: z.string().optional().default(''),
 }).superRefine((val, ctx) => {
@@ -69,6 +97,9 @@ export const env = {
       ? data.COOKIE_SECURE === 'true'
       : data.NODE_ENV === 'production',
   COOKIE_SAMESITE: data.COOKIE_SAMESITE,
+  SUPABASE_URL: data.SUPABASE_URL,
+  SUPABASE_SERVICE_ROLE_KEY: data.SUPABASE_SERVICE_ROLE_KEY,
+  SUPABASE_STORAGE_BUCKET: data.SUPABASE_STORAGE_BUCKET,
   OPENAI_API_KEY: data.OPENAI_API_KEY,
 };
 
