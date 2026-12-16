@@ -75,9 +75,21 @@ const ZIP_SIGNATURE = Buffer.from([0x50, 0x4b, 0x03, 0x04]);
 
 // Required entry names for a valid DOCX archive.
 const DOCX_REQUIRED_ENTRIES = ['[Content_Types].xml', 'word/document.xml'];
+const DOCX_REQUIRED_SET = new Set(DOCX_REQUIRED_ENTRIES);
 
-// Regex that flags path traversal attempts in ZIP entry names.
+// Path-safety patterns for ZIP entry names.
 const PATH_TRAVERSAL_RE = /(?:^|[/\\])\.\.(?:[/\\]|$)/;
+const WINDOWS_DRIVE_RE = /^[a-zA-Z]:/;
+const CONTROL_CHAR_RE = /[\x00-\x1f\x7f]/;
+
+function isUnsafeZipPath(name) {
+  if (typeof name !== 'string' || name.length === 0) return true;
+  if (CONTROL_CHAR_RE.test(name)) return true;
+  if (name.startsWith('/') || name.startsWith('\\')) return true;
+  if (WINDOWS_DRIVE_RE.test(name)) return true;
+  if (PATH_TRAVERSAL_RE.test(name)) return true;
+  return false;
+}
 
 // ---------------------------------------------------------------------------
 // Internal helpers
@@ -144,24 +156,35 @@ function validateDocxContent(buffer) {
   // 2. Convert to Uint8Array for fflate.
   const uint8 = new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength);
 
-  // 3. Parse the ZIP central directory. fflate.unzipSync decompresses all
-  //    entries synchronously. We supply a filter so it only decompresses
-  //    entries we request — but we still get the full entry listing.
-  //    We pass a filter that decompresses nothing: we only need entry names.
-  // fflate's filter callback receives entry metadata *before* decompression.
-  // Returning true includes the entry (name + decompressed data) in the result.
-  // Returning false excludes the entry entirely — including its name — so we
-  // cannot use filter:false to list names without data.
-  //
-  // Strategy: include all entries that pass the per-entry size guard so we get
-  // their names. The total-size guard is tracked via a running counter.
-  // Decompressed bytes are unused after the name check and are GC-eligible.
+  // 3. Parse the ZIP archive with fflate.unzipSync().
+  //    Enforce entry count, per-entry size, aggregate size, path safety,
+  //    and duplicate required-entry checks inside the filter callback *before*
+  //    decompression. Only required DOCX XML entries are decompressed.
+  let entryCount = 0;
   let totalUncompressed = 0;
+  const seenRequired = new Set();
 
   let entries;
   try {
     entries = unzipSync(uint8, {
       filter(file) {
+        entryCount += 1;
+        if (entryCount > MAX_ZIP_ENTRIES) {
+          throw new AppError(
+            'Archive contains too many entries to be a valid document.',
+            400,
+            { code: 'ARCHIVE_TOO_MANY_ENTRIES' },
+          );
+        }
+
+        if (isUnsafeZipPath(file.name)) {
+          throw new AppError(
+            'Archive contains an unsafe file path and cannot be accepted.',
+            400,
+            { code: 'ARCHIVE_PATH_TRAVERSAL' },
+          );
+        }
+
         // Per-entry uncompressed size guard (prevents individual bombs).
         if (file.originalSize > MAX_ENTRY_UNCOMPRESSED) {
           throw new AppError(
@@ -170,6 +193,7 @@ function validateDocxContent(buffer) {
             { code: 'ARCHIVE_ENTRY_TOO_LARGE' },
           );
         }
+
         // Aggregate uncompressed size guard (prevents multi-entry bombs).
         totalUncompressed += file.originalSize;
         if (totalUncompressed > MAX_TOTAL_UNCOMPRESSED) {
@@ -179,7 +203,27 @@ function validateDocxContent(buffer) {
             { code: 'ARCHIVE_TOO_LARGE' },
           );
         }
-        return true; // include entry so its name appears in the result object
+
+        if (DOCX_REQUIRED_SET.has(file.name)) {
+          if (file.name.endsWith('/')) {
+            throw new AppError(
+              'File is not a valid DOCX document (invalid internal directory entry).',
+              400,
+              { code: 'INVALID_DOCX_STRUCTURE' },
+            );
+          }
+          if (seenRequired.has(file.name)) {
+            throw new AppError(
+              'File is not a valid DOCX document (duplicate required entry).',
+              400,
+              { code: 'INVALID_DOCX_STRUCTURE' },
+            );
+          }
+          seenRequired.add(file.name);
+          return true; // decompress only required DOCX structural entries
+        }
+
+        return false;
       },
     });
   } catch (err) {
@@ -193,36 +237,32 @@ function validateDocxContent(buffer) {
     );
   }
 
-  const entryNames = Object.keys(entries);
-
-  // 4. Entry count guard.
-  if (entryNames.length > MAX_ZIP_ENTRIES) {
-    throw new AppError(
-      'Archive contains too many entries to be a valid document.',
-      400,
-      { code: 'ARCHIVE_TOO_MANY_ENTRIES' },
-    );
-  }
-
-  // 5. Path traversal check.
-  for (const name of entryNames) {
-    if (PATH_TRAVERSAL_RE.test(name) || name.startsWith('/')) {
-      throw new AppError(
-        'Archive contains an unsafe file path and cannot be accepted.',
-        400,
-        { code: 'ARCHIVE_PATH_TRAVERSAL' },
-      );
-    }
-  }
-
-  // 6. Required DOCX structure check.
-  const nameSet = new Set(entryNames);
+  // 4. Required DOCX structure & post-decompression size check.
+  //    Verify actual decompressed byteLength rather than trusting ZIP header
+  //    originalSize alone.
+  let actualTotalDecompressed = 0;
   for (const required of DOCX_REQUIRED_ENTRIES) {
-    if (!nameSet.has(required)) {
+    const entryBytes = entries[required];
+    if (!seenRequired.has(required) || !(entryBytes instanceof Uint8Array)) {
       throw new AppError(
         'File is not a valid DOCX document (missing required internal structure).',
         400,
         { code: 'INVALID_DOCX_STRUCTURE' },
+      );
+    }
+    if (entryBytes.byteLength > MAX_ENTRY_UNCOMPRESSED) {
+      throw new AppError(
+        'Archive contains an entry that exceeds the maximum allowed size.',
+        400,
+        { code: 'ARCHIVE_ENTRY_TOO_LARGE' },
+      );
+    }
+    actualTotalDecompressed += entryBytes.byteLength;
+    if (actualTotalDecompressed > MAX_TOTAL_UNCOMPRESSED) {
+      throw new AppError(
+        'Archive total uncompressed size exceeds the inspection limit.',
+        400,
+        { code: 'ARCHIVE_TOO_LARGE' },
       );
     }
   }

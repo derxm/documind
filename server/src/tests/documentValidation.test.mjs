@@ -58,6 +58,27 @@ function makeFile({ originalname, mimetype, buffer, size }) {
   };
 }
 
+/** Patch an entry name in a zipSync buffer using a same-length placeholder. */
+function makeDocxWithPatchedEntryName(targetName) {
+  const placeholder = 'p'.repeat(targetName.length);
+  const uint8 = zipSync({
+    '[Content_Types].xml': strToU8('<Types/>'),
+    'word/document.xml':   strToU8('<w:document/>'),
+    [placeholder]:         strToU8('<x/>'),
+  });
+  const buf = Buffer.from(uint8.buffer, uint8.byteOffset, uint8.byteLength);
+  const search = Buffer.from(placeholder);
+  const replacement = Buffer.from(targetName);
+  let offset = 0;
+  while (true) {
+    const idx = buf.indexOf(search, offset);
+    if (idx === -1) break;
+    replacement.copy(buf, idx);
+    offset = idx + replacement.length;
+  }
+  return buf;
+}
+
 /** Assert that fn() throws an AppError with the expected code. */
 function assertAppError(fn, expectedCode, expectedStatus) {
   let threw = false;
@@ -386,6 +407,124 @@ describe('validateDocument — DOCX', () => {
         size:         buf.length,
       })),
       'ARCHIVE_TOO_MANY_ENTRIES',
+      400,
+    );
+  });
+
+  it('accepts a DOCX at the exact MAX_ZIP_ENTRIES boundary (2000) and rejects 2001', () => {
+    const files2000 = {
+      '[Content_Types].xml': strToU8('<Types/>'),
+      'word/document.xml':   strToU8('<w:document/>'),
+    };
+    for (let i = 0; i < MAX_ZIP_ENTRIES - 2; i++) {
+      files2000[`extra/e${i}.txt`] = strToU8('x');
+    }
+    const buf2000 = Buffer.from(zipSync(files2000));
+    assert.doesNotThrow(() =>
+      validateDocument(makeFile({
+        originalname: 'exact2000.docx',
+        mimetype:     'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        buffer:       buf2000,
+        size:         buf2000.length,
+      }))
+    );
+
+    const files2001 = { ...files2000, 'extra/overflow.txt': strToU8('x') };
+    const buf2001 = Buffer.from(zipSync(files2001));
+    assertAppError(
+      () => validateDocument(makeFile({
+        originalname: 'over2001.docx',
+        mimetype:     'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        buffer:       buf2001,
+        size:         buf2001.length,
+      })),
+      'ARCHIVE_TOO_MANY_ENTRIES',
+      400,
+    );
+  });
+
+  it('accepts legitimate DOCX internal paths including _rels and docProps', () => {
+    const buf = makeDocxBuffer({
+      'word/_rels/document.xml.rels': strToU8('<Relationships/>'),
+      'docProps/core.xml':            strToU8('<cp:coreProperties/>'),
+    });
+    assert.doesNotThrow(() =>
+      validateDocument(makeFile({
+        originalname: 'valid-rels.docx',
+        mimetype:     'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        buffer:       buf,
+        size:         buf.length,
+      }))
+    );
+  });
+
+  it('rejects Windows traversal, absolute Unix/Windows paths, drive letters, and null bytes', () => {
+    const unsafePaths = [
+      '..\\..\\evil.xml',
+      '/etc/passwd.xml',
+      '\\Windows\\evil.xml',
+      'C:\\evil\\file.xml',
+      'word/x\x00evil.xml',
+    ];
+    for (const unsafePath of unsafePaths) {
+      const buf = makeDocxWithPatchedEntryName(unsafePath);
+      assertAppError(
+        () => validateDocument(makeFile({
+          originalname: 'unsafe-path.docx',
+          mimetype:     'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+          buffer:       buf,
+          size:         buf.length,
+        })),
+        'ARCHIVE_PATH_TRAVERSAL',
+        400,
+      );
+    }
+  });
+
+  it('rejects duplicate required entry names inside a DOCX archive', () => {
+    const placeholder = 'word/documen2.xml'; // exact 17-byte length of 'word/document.xml'
+    const uint8 = zipSync({
+      '[Content_Types].xml': strToU8('<Types/>'),
+      'word/document.xml':   strToU8('<w:document/>'),
+      [placeholder]:         strToU8('<w:document/>'),
+    });
+    const buf = Buffer.from(uint8.buffer, uint8.byteOffset, uint8.byteLength);
+    const search = Buffer.from(placeholder);
+    const replacement = Buffer.from('word/document.xml');
+    let offset = 0;
+    while (true) {
+      const idx = buf.indexOf(search, offset);
+      if (idx === -1) break;
+      replacement.copy(buf, idx);
+      offset = idx + replacement.length;
+    }
+
+    assertAppError(
+      () => validateDocument(makeFile({
+        originalname: 'duplicate-required.docx',
+        mimetype:     'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        buffer:       buf,
+        size:         buf.length,
+      })),
+      'INVALID_DOCX_STRUCTURE',
+      400,
+    );
+  });
+
+  it('rejects a directory entry named word/document.xml/', () => {
+    const uint8 = zipSync({
+      '[Content_Types].xml': strToU8('<Types/>'),
+      'word/document.xml/':  new Uint8Array(0),
+    });
+    const buf = Buffer.from(uint8.buffer, uint8.byteOffset, uint8.byteLength);
+    assertAppError(
+      () => validateDocument(makeFile({
+        originalname: 'dir-entry.docx',
+        mimetype:     'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        buffer:       buf,
+        size:         buf.length,
+      })),
+      'INVALID_DOCX_STRUCTURE',
       400,
     );
   });
