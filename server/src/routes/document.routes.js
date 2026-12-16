@@ -6,7 +6,10 @@ import {
   validateUploadedFile,
 } from '../middleware/upload.js';
 import { validateDocument } from '../utils/documentValidation.js';
-import { uploadDocumentController } from '../controllers/document.controller.js';
+import {
+  uploadDocumentController,
+  listDocumentsController,
+} from '../controllers/document.controller.js';
 
 /**
  * Express middleware wrapper around validateDocument(req.file).
@@ -25,9 +28,12 @@ export function validateDocumentMiddleware(req, _res, next) {
  */
 export function createDocumentRouter({
   authenticateMiddleware = authenticate,
+  listController = listDocumentsController,
   uploadController = uploadDocumentController,
 } = {}) {
   const router = Router();
+
+  router.get('/', authenticateMiddleware, listController);
 
   router.post(
     '/',
