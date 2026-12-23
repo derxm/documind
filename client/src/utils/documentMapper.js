@@ -72,7 +72,7 @@ function parseCreatedDate(createdAt) {
   const parsed = createdAt instanceof Date ? createdAt : new Date(createdAt);
   if (Number.isNaN(parsed.getTime())) {
     return {
-      createdAt: typeof createdAt === 'string' ? createdAt : null,
+      createdAt: null,
       timestamp: null,
       dateAdded: '',
     };

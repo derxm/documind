@@ -1,6 +1,6 @@
 import React from 'react';
 import { AlertTriangle, Trash2, X } from 'lucide-react';
-import { Button } from '../../index';
+import { Button, LoadingSpinner } from '../../index';
 import { useDialogAccessibility } from '../../../hooks/useDialogAccessibility';
 
 /**
@@ -11,9 +11,28 @@ import { useDialogAccessibility } from '../../../hooks/useDialogAccessibility';
  * @param {Object} props.document
  * @param {Function} props.onConfirm
  * @param {Function} props.onClose
+ * @param {boolean} [props.isDeleting]
+ * @param {string|null} [props.error]
+ * @param {Function} [props.onRefresh]
+ * @param {boolean} [props.isRefreshing]
  */
-export function DeleteModal({ isOpen, document, onConfirm, onClose }) {
-  const dialogRef = useDialogAccessibility({ isOpen: isOpen && Boolean(document), onClose });
+export function DeleteModal({
+  isOpen,
+  document,
+  onConfirm,
+  onClose,
+  isDeleting = false,
+  error = null,
+  onRefresh,
+  isRefreshing = false,
+}) {
+  const handleClose = () => {
+    if (!isDeleting) onClose();
+  };
+  const dialogRef = useDialogAccessibility({
+    isOpen: isOpen && Boolean(document),
+    onClose: handleClose,
+  });
 
   if (!isOpen || !document) return null;
 
@@ -35,9 +54,10 @@ export function DeleteModal({ isOpen, document, onConfirm, onClose }) {
         className="relative w-full max-w-md bg-surface rounded-2xl border border-border shadow-2xl p-6 z-10 animate-in fade-in zoom-in-95 duration-150"
       >
         <button
-          onClick={onClose}
+          onClick={handleClose}
+          disabled={isDeleting}
           aria-label="Close dialog"
-          className="absolute top-4 right-4 p-1.5 text-text-secondary hover:text-primary hover:bg-background rounded-lg transition-colors"
+          className="absolute top-4 right-4 p-1.5 text-text-secondary hover:text-primary hover:bg-background rounded-lg transition-colors disabled:cursor-not-allowed disabled:opacity-50"
         >
           <X className="h-4 w-4" />
         </button>
@@ -54,7 +74,7 @@ export function DeleteModal({ isOpen, document, onConfirm, onClose }) {
               Delete Document?
             </h3>
             <p className="text-xs text-text-secondary mt-1">
-              This action will remove the document from your local demonstration session.
+              This removes the document from your library and cannot be undone from this screen.
             </p>
           </div>
         </div>
@@ -68,16 +88,52 @@ export function DeleteModal({ isOpen, document, onConfirm, onClose }) {
           </p>
         </div>
 
+        {error && (
+          <div role="alert" className="mb-5 rounded-xl border border-red-200 bg-red-50 px-3.5 py-3 text-xs text-red-700">
+            <p>{error}</p>
+            {onRefresh && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="mt-2"
+                onClick={onRefresh}
+                disabled={isDeleting}
+                isLoading={isRefreshing}
+              >
+                Refresh list
+              </Button>
+            )}
+          </div>
+        )}
+
         <div className="flex items-center justify-end gap-3">
-          <Button variant="outline" size="md" onClick={onClose} data-dialog-initial-focus>
+          <Button
+            variant="outline"
+            size="md"
+            onClick={handleClose}
+            disabled={isDeleting}
+            data-dialog-initial-focus
+          >
             Cancel
           </Button>
           <button
+            type="button"
             onClick={() => onConfirm(document.id)}
-            className="inline-flex items-center justify-center font-medium transition-all duration-200 ease-in-out px-4 py-2 text-sm rounded-xl gap-2 bg-red-600 hover:bg-red-700 text-white shadow-subtle focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2"
+            disabled={isDeleting}
+            aria-busy={isDeleting}
+            className="inline-flex items-center justify-center font-medium transition-all duration-200 ease-in-out px-4 py-2 text-sm rounded-xl gap-2 bg-red-600 hover:bg-red-700 text-white shadow-subtle focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
           >
-            <Trash2 className="h-4 w-4" />
-            <span>Confirm Delete</span>
+            {isDeleting ? (
+              <>
+                <LoadingSpinner size="sm" variant="white" />
+                <span>Deleting...</span>
+              </>
+            ) : (
+              <>
+                <Trash2 className="h-4 w-4" />
+                <span>Confirm Delete</span>
+              </>
+            )}
           </button>
         </div>
       </div>

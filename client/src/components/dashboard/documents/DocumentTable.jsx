@@ -10,7 +10,7 @@ import {
   Download,
   Trash2,
 } from 'lucide-react';
-import { Card, CardContent, Badge } from '../../index';
+import { Card, CardContent, Badge, LoadingSpinner } from '../../index';
 
 /**
  * Responsive Document Table with status badges and action menus.
@@ -20,6 +20,7 @@ import { Card, CardContent, Badge } from '../../index';
  * @param {Function} props.onOpenAssistant
  * @param {Function} props.onViewSummary
  * @param {Function} props.onDownload
+ * @param {Set<string>} props.downloadingDocumentIds
  * @param {Function} props.onDeleteClick
  */
 export function DocumentTable({
@@ -27,6 +28,7 @@ export function DocumentTable({
   onOpenAssistant,
   onViewSummary,
   onDownload,
+  downloadingDocumentIds = new Set(),
   onDeleteClick,
 }) {
   const [activeMenuId, setActiveMenuId] = useState(null);
@@ -103,6 +105,7 @@ export function DocumentTable({
             <tbody className="divide-y divide-border-subtle text-sm">
               {documents.map((doc) => {
                 const isMenuOpen = activeMenuId === doc.id;
+                const isDownloading = downloadingDocumentIds.has(doc.id);
 
                 return (
                   <tr
@@ -128,6 +131,12 @@ export function DocumentTable({
                           <p className="text-xs text-text-muted truncate max-w-[240px]">
                             {doc.fileName}
                           </p>
+                          {isDownloading && (
+                            <span className="mt-1 inline-flex items-center gap-1.5 text-xs text-text-secondary" role="status">
+                              <LoadingSpinner size="sm" />
+                              Preparing download...
+                            </span>
+                          )}
                         </div>
                       </div>
                     </td>
@@ -199,10 +208,13 @@ export function DocumentTable({
                               setActiveMenuId(null);
                               onDownload(doc);
                             }}
-                            className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-text-primary hover:bg-background transition-colors"
+                            disabled={isDownloading}
+                            className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-text-primary hover:bg-background transition-colors disabled:cursor-not-allowed disabled:opacity-60"
                           >
-                            <Download className="h-3.5 w-3.5" />
-                            <span>Download</span>
+                            {isDownloading
+                              ? <LoadingSpinner size="sm" />
+                              : <Download className="h-3.5 w-3.5" />}
+                            <span>{isDownloading ? 'Preparing...' : 'Download'}</span>
                           </button>
 
                           <div className="border-t border-border-subtle my-1" />

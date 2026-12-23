@@ -106,6 +106,7 @@ describe('documentMapper — mapBackendDocumentToUi', () => {
       createdAt: 'not-a-date',
     });
 
+    assert.equal(mapped.createdAt, null);
     assert.equal(mapped.timestamp, null);
     assert.equal(mapped.dateAdded, '');
     assert.equal(mapped.sizeBytes, null);
@@ -260,5 +261,110 @@ describe('documentService — API integration contract', () => {
     assert.equal(calls[2].method, 'DELETE');
     assert.equal(calls[2].url, '/documents/d3');
     assert.deepEqual(del, { documentId: 'd3', deleted: true });
+  });
+
+  it('rejects a list response with missing documents, pagination, or statistics', async () => {
+    const cases = [
+      {
+        data: {
+          pagination: { page: 1, limit: 10, totalCount: 0, totalPages: 0, hasNextPage: false, hasPreviousPage: false },
+          statistics: { total: 0, processed: 0, processing: 0, failed: 0 },
+        },
+        message: 'Invalid document list response',
+      },
+      {
+        data: {
+          documents: [],
+          statistics: { total: 0, processed: 0, processing: 0, failed: 0 },
+        },
+        message: 'Invalid document list pagination',
+      },
+      {
+        data: {
+          documents: [],
+          pagination: { page: 1, limit: 10, totalCount: 0, totalPages: 0, hasNextPage: false, hasPreviousPage: false },
+        },
+        message: 'Invalid document list statistics',
+      },
+    ];
+
+    for (const testCase of cases) {
+      const svc = createDocumentService({
+        get: async () => ({ data: { data: testCase.data } }),
+      });
+      await assert.rejects(
+        () => svc.listDocuments(),
+        (error) => error.message === testCase.message
+      );
+    }
+  });
+
+  it('rejects missing upload and retrieved document DTOs', async () => {
+    const postService = createDocumentService({
+      post: async () => ({ data: { data: {} } }),
+    });
+    await assert.rejects(
+      () => postService.uploadDocument(new Blob(['data'])),
+      /Invalid upload document response/
+    );
+
+    const getService = createDocumentService({
+      get: async () => ({ data: { data: {} } }),
+    });
+    await assert.rejects(
+      () => getService.getDocument('d4'),
+      /Invalid retrieved document response/
+    );
+  });
+
+  it('rejects invalid download URLs and expiry values', async () => {
+    const invalidUrls = ['', 'not-a-url', 'file:///tmp/document.pdf'];
+    for (const url of invalidUrls) {
+      const svc = createDocumentService({
+        get: async () => ({
+          data: { data: { download: { url, expiresIn: 60 } } },
+        }),
+      });
+      await assert.rejects(
+        () => svc.getDocumentDownloadUrl('d5'),
+        /Invalid document download response/
+      );
+    }
+
+    for (const expiresIn of [0, -1, '60', null]) {
+      const svc = createDocumentService({
+        get: async () => ({
+          data: {
+            data: {
+              download: {
+                url: 'https://signed.example.com/file',
+                expiresIn,
+              },
+            },
+          },
+        }),
+      });
+      await assert.rejects(
+        () => svc.getDocumentDownloadUrl('d5'),
+        /Invalid document download response/
+      );
+    }
+  });
+
+  it('rejects delete responses with missing or non-boolean deleted values', async () => {
+    for (const responseData of [
+      { documentId: 'd6' },
+      { documentId: 'd6', deleted: 'true' },
+      { documentId: '', deleted: true },
+      { deleted: true },
+    ]) {
+      const svc = createDocumentService({
+        delete: async () => ({ data: { data: responseData } }),
+      });
+      await assert.rejects(
+        () => svc.deleteDocument('d6'),
+        /Invalid document delete response/
+      );
+    }
   });
 });

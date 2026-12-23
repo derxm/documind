@@ -3,6 +3,74 @@ import { mapBackendDocumentToUi } from '../utils/documentMapper.js';
 
 const UPLOAD_TIMEOUT_MS = 60000;
 
+function isNonEmptyString(value) {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
+function isSafeNonNegativeInteger(value) {
+  return Number.isSafeInteger(value) && value >= 0;
+}
+
+function isValidDocumentDto(dto) {
+  return (
+    dto !== null &&
+    typeof dto === 'object' &&
+    isNonEmptyString(dto.id) &&
+    isNonEmptyString(dto.originalName)
+  );
+}
+
+function requireValidDocumentDto(dto, operation) {
+  if (!isValidDocumentDto(dto)) {
+    throw new Error(`Invalid ${operation} document response`);
+  }
+  return dto;
+}
+
+function isValidPagination(pagination) {
+  return (
+    pagination !== null &&
+    typeof pagination === 'object' &&
+    Number.isSafeInteger(pagination.page) &&
+    pagination.page >= 1 &&
+    Number.isSafeInteger(pagination.limit) &&
+    pagination.limit >= 1 &&
+    isSafeNonNegativeInteger(pagination.totalCount) &&
+    isSafeNonNegativeInteger(pagination.totalPages) &&
+    typeof pagination.hasNextPage === 'boolean' &&
+    typeof pagination.hasPreviousPage === 'boolean'
+  );
+}
+
+function isValidStatistics(statistics) {
+  if (
+    statistics === null ||
+    typeof statistics !== 'object' ||
+    !isSafeNonNegativeInteger(statistics.total) ||
+    !isSafeNonNegativeInteger(statistics.processed) ||
+    !isSafeNonNegativeInteger(statistics.processing) ||
+    !isSafeNonNegativeInteger(statistics.failed)
+  ) {
+    return false;
+  }
+  return statistics.processed + statistics.processing + statistics.failed === statistics.total;
+}
+
+function requireValidDownloadUrl(url) {
+  if (!isNonEmptyString(url)) {
+    throw new Error('Invalid document download response');
+  }
+
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      throw new Error();
+    }
+  } catch {
+    throw new Error('Invalid document download response');
+  }
+}
+
 /**
  * Factory for the document API service, allowing Axios client injection in tests
  * while reusing the shared `api` instance in production.
@@ -25,12 +93,23 @@ export function createDocumentService(apiClient = api) {
     const response = await apiClient.get('/documents', config);
     const data = response.data?.data ?? {};
 
+    if (!Array.isArray(data.documents)) {
+      throw new Error('Invalid document list response');
+    }
+    if (!isValidPagination(data.pagination)) {
+      throw new Error('Invalid document list pagination');
+    }
+    if (!isValidStatistics(data.statistics)) {
+      throw new Error('Invalid document list statistics');
+    }
+    if (!data.documents.every((dto) => isValidDocumentDto(dto))) {
+      throw new Error('Invalid document list response');
+    }
+
     return {
-      documents: Array.isArray(data.documents)
-        ? data.documents.map(mapBackendDocumentToUi)
-        : [],
-      pagination: data.pagination ?? null,
-      statistics: data.statistics ?? null,
+      documents: data.documents.map(mapBackendDocumentToUi),
+      pagination: data.pagination,
+      statistics: data.statistics,
     };
   }
 
@@ -61,7 +140,11 @@ export function createDocumentService(apiClient = api) {
     }
 
     const response = await apiClient.post('/documents', formData, config);
-    return mapBackendDocumentToUi(response.data?.data?.document);
+    const document = requireValidDocumentDto(
+      response.data?.data?.document,
+      'upload'
+    );
+    return mapBackendDocumentToUi(document);
   }
 
   /**
@@ -77,7 +160,11 @@ export function createDocumentService(apiClient = api) {
     }
 
     const response = await apiClient.get(`/documents/${documentId}`, config);
-    return mapBackendDocumentToUi(response.data?.data?.document);
+    const document = requireValidDocumentDto(
+      response.data?.data?.document,
+      'retrieved'
+    );
+    return mapBackendDocumentToUi(document);
   }
 
   /**
@@ -88,11 +175,19 @@ export function createDocumentService(apiClient = api) {
    */
   async function getDocumentDownloadUrl(documentId) {
     const response = await apiClient.get(`/documents/${documentId}/download`);
-    const download = response.data?.data?.download ?? {};
+    const download = response.data?.data?.download;
+
+    if (!download || typeof download !== 'object') {
+      throw new Error('Invalid document download response');
+    }
+    requireValidDownloadUrl(download.url);
+    if (!Number.isSafeInteger(download.expiresIn) || download.expiresIn <= 0) {
+      throw new Error('Invalid document download response');
+    }
 
     return {
-      url: download.url ?? null,
-      expiresIn: download.expiresIn ?? null,
+      url: download.url,
+      expiresIn: download.expiresIn,
     };
   }
 
@@ -104,11 +199,20 @@ export function createDocumentService(apiClient = api) {
    */
   async function deleteDocument(documentId) {
     const response = await apiClient.delete(`/documents/${documentId}`);
-    const result = response.data?.data ?? {};
+    const result = response.data?.data;
+
+    if (
+      !result ||
+      typeof result !== 'object' ||
+      !isNonEmptyString(result.documentId) ||
+      typeof result.deleted !== 'boolean'
+    ) {
+      throw new Error('Invalid document delete response');
+    }
 
     return {
-      documentId: result.documentId ?? documentId,
-      deleted: Boolean(result.deleted),
+      documentId: result.documentId,
+      deleted: result.deleted,
     };
   }
 

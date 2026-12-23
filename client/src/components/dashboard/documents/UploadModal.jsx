@@ -5,87 +5,147 @@ import {
   X,
   AlertCircle,
   CheckCircle2,
-  Sparkles,
   Info,
 } from 'lucide-react';
-import { Button, LoadingSpinner, Badge } from '../../index';
+import { Button, LoadingSpinner } from '../../index';
+import { useDocumentContext } from '../../../context/DocumentContext';
 import { useDialogAccessibility } from '../../../hooks/useDialogAccessibility';
 
-const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
+const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024;
+const PDF_MIME_TYPE = 'application/pdf';
+const DOCX_MIME_TYPE =
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
+function validateUploadFile(file) {
+  if (!file || !Number.isFinite(file.size) || file.size <= 0) {
+    return 'This file is empty. Choose a non-empty PDF or DOCX file.';
+  }
+  if (file.size > MAX_FILE_SIZE_BYTES) {
+    return 'This file exceeds the 10 MB maximum size.';
+  }
+
+  const fileName = typeof file.name === 'string' ? file.name.toLowerCase() : '';
+  const expectedMimeType = fileName.endsWith('.pdf')
+    ? PDF_MIME_TYPE
+    : fileName.endsWith('.docx')
+      ? DOCX_MIME_TYPE
+      : null;
+
+  if (!expectedMimeType) {
+    return 'Unsupported file type. Choose a PDF (.pdf) or Word (.docx) file.';
+  }
+
+  const mimeType =
+    typeof file.type === 'string'
+      ? file.type.trim().toLowerCase().split(';')[0].trim()
+      : '';
+  if (
+    mimeType &&
+    mimeType !== expectedMimeType &&
+    mimeType !== 'application/octet-stream'
+  ) {
+    return 'The file type does not match its extension. Choose a valid PDF or DOCX file.';
+  }
+
+  return null;
+}
+
+function getUploadErrorMessage(error) {
+  const status = error?.response?.status;
+  if (status === 401) {
+    return 'Your session may have expired. Sign in again and retry the upload.';
+  }
+  if (status === 403) {
+    return 'You do not have permission to upload this file.';
+  }
+  if (status === 413) {
+    return 'This file exceeds the 10 MB maximum size.';
+  }
+  if (status === 400 || status === 415) {
+    return 'The server rejected this file. Check that it is a valid PDF or DOCX and try again.';
+  }
+  if (!error?.response) {
+    return 'Unable to reach the server. Check your connection and try again.';
+  }
+  return 'The upload could not be completed. Please try again.';
+}
+
+function isCancellationError(error, signal) {
+  return (
+    signal.aborted ||
+    error?.code === 'ERR_CANCELED' ||
+    error?.name === 'AbortError' ||
+    error?.name === 'CanceledError'
+  );
+}
 
 /**
- * Upload Document Dialog with drag-and-drop, validation, and progress simulation.
+ * Upload Document Dialog with drag-and-drop, validation, and transfer progress.
  *
  * @param {Object} props
- * @param {boolean}  props.isOpen
+ * @param {boolean} props.isOpen
  * @param {Function} props.onClose
- * @param {Function} props.onUploadSuccess  Called with the new document object on success
+ * @param {Function} props.onUploadSuccess Called with the uploaded document on success
  */
 export function UploadModal({ isOpen, onClose, onUploadSuccess }) {
-  const [file, setFile]                   = useState(null);
-  const [error, setError]                 = useState(null);
-  const [isDragging, setIsDragging]       = useState(false);
-  const [isUploading, setIsUploading]     = useState(false);
-  const [uploadProgress, setUploadProgress] = useState(0);
+  const { uploadDocument } = useDocumentContext();
+  const [file, setFile] = useState(null);
+  const [error, setError] = useState(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(null);
+  const [uploadBytesSent, setUploadBytesSent] = useState(0);
+  const [uploadSucceeded, setUploadSucceeded] = useState(false);
 
-  const fileInputRef  = useRef(null);
+  const fileInputRef = useRef(null);
   const removeFileButtonRef = useRef(null);
-
-  // All simulation timer IDs live here so the cleanup effect can clear them.
-  const t1Ref         = useRef(null);
-  const t2Ref         = useRef(null);
-  const t3Ref         = useRef(null);
-  const t4Ref         = useRef(null);
-
+  const uploadControllerRef = useRef(null);
   const uploadAttemptRef = useRef(0);
-  const cancelledRef  = useRef(false);
+  const uploadInProgressRef = useRef(false);
   const isOpenRef = useRef(isOpen);
+  const isMountedRef = useRef(false);
   isOpenRef.current = isOpen;
 
-  // ---------------------------------------------------------------------------
-  // Clear all pending timers (called on cancel, close, and unmount).
-  // ---------------------------------------------------------------------------
-  const clearAllTimers = () => {
-    [t1Ref, t2Ref, t3Ref, t4Ref].forEach((r) => {
-      if (r.current !== null) {
-        clearTimeout(r.current);
-        r.current = null;
-      }
-    });
-  };
-
-  // Cancel timers when the modal closes or the component unmounts.
   useEffect(() => {
-    if (!isOpen) {
-      cancelledRef.current = true;
-      clearAllTimers();
-      setFile(null);
-      setError(null);
-      setIsUploading(false);
-      setUploadProgress(0);
-      return;
-    }
-
-    cancelledRef.current = false;
+    isMountedRef.current = true;
     return () => {
-      cancelledRef.current = true;
+      isMountedRef.current = false;
       uploadAttemptRef.current += 1;
-      clearAllTimers();
+      uploadControllerRef.current?.abort();
+      uploadControllerRef.current = null;
+      uploadInProgressRef.current = false;
     };
-  }, [isOpen]);
+  }, []);
 
-  // ---------------------------------------------------------------------------
-  // Reset all local state and close.
-  // ---------------------------------------------------------------------------
-  const handleClose = () => {
-    cancelledRef.current = true;
+  useEffect(() => {
+    isOpenRef.current = isOpen;
+    if (isOpen) return;
+
     uploadAttemptRef.current += 1;
-    clearAllTimers();
+    uploadControllerRef.current?.abort();
+    uploadControllerRef.current = null;
+    uploadInProgressRef.current = false;
     setFile(null);
     setError(null);
     setIsDragging(false);
     setIsUploading(false);
-    setUploadProgress(0);
+    setUploadProgress(null);
+    setUploadBytesSent(0);
+    setUploadSucceeded(false);
+  }, [isOpen]);
+
+  const handleClose = () => {
+    uploadAttemptRef.current += 1;
+    uploadControllerRef.current?.abort();
+    uploadControllerRef.current = null;
+    uploadInProgressRef.current = false;
+    setFile(null);
+    setError(null);
+    setIsDragging(false);
+    setIsUploading(false);
+    setUploadProgress(null);
+    setUploadBytesSent(0);
+    setUploadSucceeded(false);
     onClose();
   };
 
@@ -93,111 +153,132 @@ export function UploadModal({ isOpen, onClose, onUploadSuccess }) {
 
   useEffect(() => {
     if (file) removeFileButtonRef.current?.focus();
-    else if (isOpen) fileInputRef.current?.focus();
-  }, [file, isOpen]);
+    else if (isOpen && !uploadSucceeded) fileInputRef.current?.focus();
+  }, [file, isOpen, uploadSucceeded]);
 
-  // ---------------------------------------------------------------------------
-  // File validation
-  // ---------------------------------------------------------------------------
   const validateAndSetFile = (selectedFile) => {
+    if (uploadInProgressRef.current) return;
+
     setError(null);
-    if (!selectedFile) return;
-
-    const fileName = selectedFile.name.toLowerCase();
-    const isPdf  = fileName.endsWith('.pdf')  || selectedFile.type === 'application/pdf';
-    const isDocx = fileName.endsWith('.docx') ||
-      selectedFile.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-
-    if (!isPdf && !isDocx) {
-      setError('Invalid file type. Only PDF (.pdf) and Word (.docx) files are supported.');
-      setFile(null);
-      return;
-    }
-
-    if (selectedFile.size > MAX_FILE_SIZE_BYTES) {
-      const sizeMb = (selectedFile.size / (1024 * 1024)).toFixed(1);
-      setError(`File size (${sizeMb} MB) exceeds the 10 MB maximum limit.`);
-      setFile(null);
+    setUploadSucceeded(false);
+    const validationError = validateUploadFile(selectedFile);
+    if (validationError) {
+      setError(validationError);
       return;
     }
 
     setFile(selectedFile);
+    setUploadProgress(null);
+    setUploadBytesSent(0);
   };
 
-  const handleDragOver  = (e) => { e.preventDefault(); setIsDragging(true); };
-  const handleDragLeave = (e) => { e.preventDefault(); setIsDragging(false); };
-  const handleDrop      = (e) => {
-    e.preventDefault();
-    setIsDragging(false);
-    if (e.dataTransfer.files?.length > 0) validateAndSetFile(e.dataTransfer.files[0]);
+  const handleDragOver = (event) => {
+    event.preventDefault();
+    setIsDragging(true);
   };
-  const handleFileSelect = (e) => {
-    if (e.target.files?.length > 0) validateAndSetFile(e.target.files[0]);
+
+  const handleDragLeave = (event) => {
+    event.preventDefault();
+    setIsDragging(false);
+  };
+
+  const handleDrop = (event) => {
+    event.preventDefault();
+    setIsDragging(false);
+    if (event.dataTransfer.files?.length > 0) {
+      validateAndSetFile(event.dataTransfer.files[0]);
+    }
+  };
+
+  const handleFileSelect = (event) => {
+    const selectedFile = event.target.files?.[0];
+    event.target.value = '';
+    if (selectedFile) validateAndSetFile(selectedFile);
   };
 
   const formatFileSize = (bytes) => {
-    if (!bytes) return '0 B';
+    if (bytes < 1024) return `${bytes} B`;
     const mb = bytes / (1024 * 1024);
     if (mb >= 1) return `${mb.toFixed(1)} MB`;
     return `${(bytes / 1024).toFixed(0)} KB`;
   };
 
-  // ---------------------------------------------------------------------------
-  // Simulated upload — timers stored in refs so the cleanup effect can reach them.
-  // ---------------------------------------------------------------------------
-  const handleStartUpload = () => {
-    if (!file) return;
+  const handleStartUpload = async () => {
+    if (!file || uploadInProgressRef.current) return;
 
+    const controller = new AbortController();
     const attempt = ++uploadAttemptRef.current;
-    cancelledRef.current = false;
-
+    uploadControllerRef.current = controller;
+    uploadInProgressRef.current = true;
+    setError(null);
     setIsUploading(true);
-    setUploadProgress(15);
+    setUploadProgress(null);
+    setUploadBytesSent(0);
 
-    t1Ref.current = setTimeout(() => {
-      if (cancelledRef.current || !isOpenRef.current || uploadAttemptRef.current !== attempt) return;
-      setUploadProgress(45);
-    }, 250);
+    let uploadedDocument;
+    try {
+      uploadedDocument = await uploadDocument(file, {
+        signal: controller.signal,
+        onUploadProgress: (event) => {
+          if (
+            !isMountedRef.current ||
+            !isOpenRef.current ||
+            uploadAttemptRef.current !== attempt ||
+            controller.signal.aborted
+          ) {
+            return;
+          }
 
-    t2Ref.current = setTimeout(() => {
-      if (cancelledRef.current || !isOpenRef.current || uploadAttemptRef.current !== attempt) return;
-      setUploadProgress(85);
-    }, 550);
+          if (Number.isFinite(event.loaded) && event.loaded >= 0) {
+            setUploadBytesSent(event.loaded);
+          }
+          if (Number.isFinite(event.total) && event.total > 0) {
+            const loaded = Number.isFinite(event.loaded) ? event.loaded : 0;
+            setUploadProgress(Math.min(100, Math.floor((loaded / event.total) * 100)));
+          } else {
+            setUploadProgress(null);
+          }
+        },
+      });
+    } catch (uploadError) {
+      if (
+        !isCancellationError(uploadError, controller.signal) &&
+        isMountedRef.current &&
+        isOpenRef.current &&
+        uploadAttemptRef.current === attempt
+      ) {
+        setError(getUploadErrorMessage(uploadError));
+      }
 
-    t3Ref.current = setTimeout(() => {
-      if (cancelledRef.current || !isOpenRef.current || uploadAttemptRef.current !== attempt) return;
-      setUploadProgress(100);
-
-      const ext       = file.name.toLowerCase().endsWith('.docx') ? 'DOCX' : 'PDF';
-      const cleanName = file.name.replace(/\.[^/.]+$/, '');
-      const newDoc    = {
-        id:        `doc-${Date.now()}`,
-        name:      cleanName,
-        fileName:  file.name,
-        type:      ext,
-        size:      formatFileSize(file.size),
-        sizeBytes: file.size,
-        dateAdded: new Date().toLocaleDateString('en-US', {
-          month: 'short', day: 'numeric', year: 'numeric',
-        }),
-        timestamp: Date.now(),
-        status:    'Processing',
-      };
-
-      // Short pause at 100% before closing, so the full bar is visible.
-      t4Ref.current = setTimeout(() => {
-        if (cancelledRef.current || !isOpenRef.current || uploadAttemptRef.current !== attempt) return;
-        onUploadSuccess(newDoc);
-        cancelledRef.current = true;
-        clearAllTimers();
-        // Reset state then close after the successful upload.
-        setFile(null);
-        setError(null);
+      if (uploadControllerRef.current === controller) {
+        uploadControllerRef.current = null;
+        uploadInProgressRef.current = false;
+      }
+      if (isMountedRef.current && uploadAttemptRef.current === attempt) {
         setIsUploading(false);
-        setUploadProgress(0);
-        onClose();
-      }, 300);
-    }, 900);
+      }
+      return;
+    }
+
+    if (uploadControllerRef.current === controller) {
+      uploadControllerRef.current = null;
+      uploadInProgressRef.current = false;
+    }
+    if (
+      !isMountedRef.current ||
+      !isOpenRef.current ||
+      uploadAttemptRef.current !== attempt ||
+      controller.signal.aborted
+    ) {
+      return;
+    }
+
+    setIsUploading(false);
+    setUploadProgress(100);
+    setUploadSucceeded(true);
+    setFile(null);
+    setError(null);
+    onUploadSuccess?.(uploadedDocument);
   };
 
   if (!isOpen) return null;
@@ -241,7 +322,7 @@ export function UploadModal({ isOpen, onClose, onUploadSuccess }) {
 
           <button
             onClick={handleClose}
-            aria-label="Close dialog"
+            aria-label="Close dialog and cancel upload"
             data-dialog-initial-focus
             className="p-1.5 text-text-secondary hover:text-primary hover:bg-background rounded-lg transition-colors"
           >
@@ -251,8 +332,7 @@ export function UploadModal({ isOpen, onClose, onUploadSuccess }) {
 
         {/* Content Body */}
         <div className="py-5 space-y-4">
-          {/* Drag & Drop Zone */}
-          {!file && (
+          {!file && !uploadSucceeded && (
             <label
               htmlFor="file-upload-input"
               onDragOver={handleDragOver}
@@ -284,13 +364,12 @@ export function UploadModal({ isOpen, onClose, onUploadSuccess }) {
                 Drop your file here, or{' '}
                 <span className="text-accent underline underline-offset-2">browse files</span>
               </p>
-              <p className="text-xs text-text-secondary">
+              <p id="upload-format-hint" className="text-xs text-text-secondary">
                 PDF (.pdf) or Microsoft Word (.docx) up to 10 MB
               </p>
             </label>
           )}
 
-          {/* Validation Error Banner */}
           {error && (
             <div id="upload-error" role="alert" className="flex items-start gap-2.5 p-3 rounded-xl bg-red-50 border border-red-200/70 text-xs text-red-700">
               <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-red-600" />
@@ -301,7 +380,6 @@ export function UploadModal({ isOpen, onClose, onUploadSuccess }) {
             </div>
           )}
 
-          {/* Selected File Preview */}
           {file && (
             <div className="space-y-3">
               <div className="flex items-center justify-between p-3.5 rounded-xl bg-background border border-border">
@@ -314,7 +392,7 @@ export function UploadModal({ isOpen, onClose, onUploadSuccess }) {
                       {file.name}
                     </p>
                     <p className="text-[11px] text-text-secondary">
-                      {formatFileSize(file.size)} · {file.name.endsWith('.docx') ? 'Word Document' : 'PDF Document'}
+                      {formatFileSize(file.size)} · {file.name.toLowerCase().endsWith('.docx') ? 'Word Document' : 'PDF Document'}
                     </p>
                   </div>
                 </div>
@@ -322,7 +400,12 @@ export function UploadModal({ isOpen, onClose, onUploadSuccess }) {
                 {!isUploading && (
                   <button
                     ref={removeFileButtonRef}
-                    onClick={() => { setFile(null); setError(null); }}
+                    onClick={() => {
+                      setFile(null);
+                      setError(null);
+                      setUploadProgress(null);
+                      setUploadBytesSent(0);
+                    }}
                     aria-label="Remove selected file"
                     className="p-1.5 text-text-secondary hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
                   >
@@ -331,39 +414,53 @@ export function UploadModal({ isOpen, onClose, onUploadSuccess }) {
                 )}
               </div>
 
-              {/* Upload Progress Bar */}
               {isUploading && (
                 <div role="status" aria-live="polite" aria-atomic="true" className="space-y-1.5 p-3 rounded-xl bg-accent-secondary/30 border border-accent/20">
                   <div className="flex items-center justify-between text-xs font-semibold text-accent">
                     <span className="flex items-center gap-1.5">
                       <LoadingSpinner size="sm" variant="accent" />
-                      Uploading & Staging File...
+                      {uploadProgress === null ? 'Uploading file...' : `Uploading file... ${uploadProgress}%`}
                     </span>
-                    <span>{uploadProgress}%</span>
+                    {uploadProgress === null && uploadBytesSent > 0 && (
+                      <span>{formatFileSize(uploadBytesSent)} sent</span>
+                    )}
                   </div>
-                  <div
-                    className="h-2 w-full bg-accent-secondary rounded-full overflow-hidden"
-                    role="progressbar"
-                    aria-label="Upload progress"
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                    aria-valuenow={uploadProgress}
-                  >
+                  {uploadProgress !== null && (
                     <div
-                      className="h-full bg-accent rounded-full transition-all duration-300 ease-out"
-                      style={{ width: `${uploadProgress}%` }}
-                    />
-                  </div>
+                      className="h-2 w-full bg-accent-secondary rounded-full overflow-hidden"
+                      role="progressbar"
+                      aria-label="Upload transfer progress"
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={uploadProgress}
+                    >
+                      <div
+                        className="h-full bg-accent rounded-full transition-all duration-150"
+                        style={{ width: `${uploadProgress}%` }}
+                      />
+                    </div>
+                  )}
                 </div>
               )}
             </div>
           )}
 
-          {/* Demonstration Disclaimer Notice */}
+          {uploadSucceeded && (
+            <div role="status" aria-live="polite" className="flex items-start gap-2.5 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-sm text-emerald-800">
+              <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" />
+              <div>
+                <p className="font-semibold">Document uploaded successfully</p>
+                <p className="mt-0.5 text-xs text-emerald-700">
+                  The document is now available in your library. Processing continues after upload.
+                </p>
+              </div>
+            </div>
+          )}
+
           <div className="flex items-start gap-2 p-3 rounded-xl bg-background-subtle border border-border-subtle text-[11px] text-text-secondary">
             <Info className="h-4 w-4 shrink-0 text-accent mt-0.5" />
             <p className="leading-relaxed">
-              <strong>Frontend Demonstration:</strong> Uploaded files are validated client-side and added to your local library state with <em>Processing</em> status. Real server file storage and vector indexing will be connected in Phase 4.
+              Upload progress reflects file transfer only. Document processing begins after the upload completes.
             </p>
           </div>
         </div>
@@ -375,19 +472,21 @@ export function UploadModal({ isOpen, onClose, onUploadSuccess }) {
             size="md"
             onClick={handleClose}
           >
-            Cancel
+            {uploadSucceeded ? 'Done' : 'Cancel'}
           </Button>
 
-          <Button
-            variant="primary"
-            size="md"
-            onClick={handleStartUpload}
-            disabled={!file || isUploading}
-            isLoading={isUploading}
-            leftIcon={<UploadCloud className="h-4 w-4" />}
-          >
-            Upload Document
-          </Button>
+          {!uploadSucceeded && (
+            <Button
+              variant="primary"
+              size="md"
+              onClick={handleStartUpload}
+              disabled={!file || isUploading}
+              isLoading={isUploading}
+              leftIcon={<UploadCloud className="h-4 w-4" />}
+            >
+              Upload Document
+            </Button>
+          )}
         </div>
       </div>
     </div>

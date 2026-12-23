@@ -16,7 +16,7 @@ import { Button } from '../../index';
  * @param {Function} props.onSortChange
  * @param {Function} props.onResetFilters
  * @param {boolean} props.hasActiveFilters
- * @param {number} props.matchCount
+ * @param {number} props.totalCount
  */
 export function DocumentToolbar({
   searchQuery,
@@ -29,7 +29,7 @@ export function DocumentToolbar({
   onSortChange,
   onResetFilters,
   hasActiveFilters,
-  matchCount,
+  totalCount,
 }) {
   const fileTypes = [
     { label: 'All Types', value: 'ALL' },
@@ -40,7 +40,7 @@ export function DocumentToolbar({
   const statuses = [
     { label: 'All Statuses', value: 'ALL' },
     { label: 'Processed', value: 'Processed' },
-    { label: 'Processing', value: 'Processing' },
+    { label: 'Processing', value: 'Processing', disabled: true },
     { label: 'Failed', value: 'Failed' },
   ];
 
@@ -146,18 +146,21 @@ export function DocumentToolbar({
               className="bg-background-subtle border border-border-subtle rounded-xl px-3 py-1.5 text-xs font-medium text-text-primary focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/10 transition-all duration-150 cursor-pointer"
             >
               {statuses.map((st) => (
-                <option key={st.value} value={st.value}>
+                <option key={st.value} value={st.value} disabled={st.disabled}>
                   {st.label}
                 </option>
               ))}
             </select>
           </div>
         </div>
+        <p className="basis-full text-[11px] text-text-muted" role="note">
+          The Processing filter is unavailable until the server can filter both pending and processing documents.
+        </p>
 
         {/* Right Info & Reset Action */}
         <div className="flex items-center gap-3 ml-auto">
           <span className="text-xs text-text-secondary">
-            Showing <strong className="text-primary font-bold">{matchCount}</strong> results
+            <strong className="text-primary font-bold">{totalCount}</strong> total results
           </span>
 
           {hasActiveFilters && (

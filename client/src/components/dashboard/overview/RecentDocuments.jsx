@@ -19,9 +19,11 @@ import {
   CardContent,
   Badge,
   Button,
+  LoadingSpinner,
 } from '../../index';
 import Toast from '../../Toast';
 import { useToast } from '../../../hooks/useToast';
+import { useDocumentDownload } from '../../../hooks/useDocumentDownload';
 import { useDocumentContext } from '../../../context/DocumentContext';
 
 export function RecentDocuments() {
@@ -34,6 +36,7 @@ export function RecentDocuments() {
     [documents]
   );
   const [toast, showToast] = useToast();
+  const { downloadingDocumentIds, downloadDocument } = useDocumentDownload(showToast);
 
   // Close open action menu when clicking anywhere outside
   useEffect(() => {
@@ -67,8 +70,7 @@ export function RecentDocuments() {
     } else if (action === 'summary') {
       showToast('Summary preview is not available here. Open My Documents to view an available summary.');
     } else if (action === 'download') {
-      // No file is stored server-side yet — display an honest informational message.
-      showToast('File downloads will be available when document storage is connected.');
+      downloadDocument(doc);
     } else if (action === 'delete') {
       showToast(`Removal from this overview is unavailable. Use My Documents to remove "${doc.name}".`);
     }
@@ -118,6 +120,7 @@ export function RecentDocuments() {
               <tbody className="divide-y divide-border-subtle text-sm">
                 {docs.map((doc) => {
                   const isMenuOpen = activeMenuId === doc.id;
+                  const isDownloading = downloadingDocumentIds.has(doc.id);
 
                   return (
                     <tr
@@ -141,6 +144,12 @@ export function RecentDocuments() {
                               {doc.name}
                             </p>
                             <p className="text-xs text-text-muted">{doc.size}</p>
+                            {isDownloading && (
+                              <span className="mt-1 inline-flex items-center gap-1.5 text-xs text-text-secondary" role="status">
+                                <LoadingSpinner size="sm" />
+                                Preparing download...
+                              </span>
+                            )}
                           </div>
                         </div>
                       </td>
@@ -206,10 +215,13 @@ export function RecentDocuments() {
 
                             <button
                               onClick={() => handleAction('download', doc)}
-                              className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-text-primary hover:bg-background transition-colors"
+                              disabled={isDownloading}
+                              className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-text-primary hover:bg-background transition-colors disabled:cursor-not-allowed disabled:opacity-60"
                             >
-                              <Download className="h-3.5 w-3.5" />
-                              <span>Download File</span>
+                              {isDownloading
+                                ? <LoadingSpinner size="sm" />
+                                : <Download className="h-3.5 w-3.5" />}
+                              <span>{isDownloading ? 'Preparing...' : 'Download File'}</span>
                             </button>
 
                             <div className="border-t border-border-subtle my-1" />
