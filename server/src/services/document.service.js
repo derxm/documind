@@ -1,7 +1,13 @@
 import crypto from 'node:crypto';
 import { ProcessingStatus, StorageProvider } from '@prisma/client';
 import { prisma as defaultPrisma } from '../config/prisma.js';
-import { uploadObject as defaultUploadObject, deleteObject as defaultDeleteObject } from './storage.service.js';
+import { env } from '../config/env.js';
+import {
+  uploadObject as defaultUploadObject,
+  downloadObject as defaultDownloadObject,
+  deleteObject as defaultDeleteObject,
+  createSignedDownloadUrl as defaultCreateSignedDownloadUrl,
+} from './storage.service.js';
 import { AppError } from '../utils/AppError.js';
 import { sanitizeOriginalFilename, generateDocumentStorageKey } from '../utils/fileSecurity.js';
 import { MAX_FILE_SIZE_BYTES } from '../utils/documentValidation.js';
@@ -93,10 +99,50 @@ export function createDocumentService({
   prismaClient = defaultPrisma,
   storageService = {
     uploadObject: defaultUploadObject,
+    downloadObject: defaultDownloadObject,
     deleteObject: defaultDeleteObject,
+    createSignedDownloadUrl: defaultCreateSignedDownloadUrl,
   },
+  configuredStorageBucket = env.SUPABASE_STORAGE_BUCKET,
   logger = console,
 } = {}) {
+  function validateDocumentRequestIds(userId, documentId) {
+    if (typeof userId !== 'string' || !UUID_REGEX.test(userId.trim())) {
+      throw new AppError('Valid authenticated user ID is required.', 401, {
+        code: 'UNAUTHORIZED',
+      });
+    }
+
+    if (typeof documentId !== 'string' || !UUID_REGEX.test(documentId.trim())) {
+      throw new AppError('Valid document ID is required.', 400, {
+        code: 'INVALID_DOCUMENT_ID',
+      });
+    }
+
+    return {
+      authenticatedUserId: userId.trim(),
+      validatedDocumentId: documentId.trim(),
+    };
+  }
+
+  async function findOwnedActiveDocument(userId, documentId) {
+    const document = await prismaClient.document.findFirst({
+      where: {
+        id: documentId,
+        userId,
+        deletedAt: null,
+      },
+    });
+
+    if (!document) {
+      throw new AppError('Document was not found.', 404, {
+        code: 'DOCUMENT_NOT_FOUND',
+      });
+    }
+
+    return document;
+  }
+
   /**
    * Upload a validated document file to private Supabase Storage and persist
    * its metadata record in PostgreSQL via Prisma.
@@ -302,9 +348,183 @@ export function createDocumentService({
     };
   }
 
+  /**
+   * Retrieve an active document owned by the authenticated user.
+   *
+   * @param {Object} params
+   * @param {string} params.userId
+   * @param {string} params.documentId
+   * @returns {Promise<Object>} Sanitized document DTO
+   */
+  async function getDocument({ userId, documentId }) {
+    const {
+      authenticatedUserId,
+      validatedDocumentId,
+    } = validateDocumentRequestIds(userId, documentId);
+    const document = await findOwnedActiveDocument(authenticatedUserId, validatedDocumentId);
+
+    return toDocumentDto(document);
+  }
+
+  /**
+   * Create a short-lived signed URL for an active document owned by the user.
+   *
+   * @param {Object} params
+   * @param {string} params.userId
+   * @param {string} params.documentId
+   * @returns {Promise<{url: string, expiresIn: number}>}
+   */
+  async function createDocumentDownloadUrl({ userId, documentId }) {
+    const {
+      authenticatedUserId,
+      validatedDocumentId,
+    } = validateDocumentRequestIds(userId, documentId);
+    const document = await findOwnedActiveDocument(authenticatedUserId, validatedDocumentId);
+
+    if (
+      document.storageProvider !== StorageProvider.SUPABASE ||
+      document.storageBucket !== configuredStorageBucket
+    ) {
+      throw new AppError('Document storage configuration is unavailable.', 500, {
+        code: 'DOCUMENT_STORAGE_CONFIGURATION_MISMATCH',
+      });
+    }
+
+    const { signedUrl, expiresIn } = await storageService.createSignedDownloadUrl(
+      document.storageKey
+    );
+
+    return {
+      url: signedUrl,
+      expiresIn,
+    };
+  }
+
+  /**
+   * Retrieve and integrity-check an owned document for internal processing.
+   * This method does not mutate the database or expose a public download URL.
+   *
+   * @param {Object} params
+   * @param {string} params.userId
+   * @param {string} params.documentId
+   * @returns {Promise<Buffer>}
+   */
+  async function downloadDocumentForProcessing({ userId, documentId }) {
+    const {
+      authenticatedUserId,
+      validatedDocumentId,
+    } = validateDocumentRequestIds(userId, documentId);
+    const document = await findOwnedActiveDocument(authenticatedUserId, validatedDocumentId);
+
+    if (document.userId !== authenticatedUserId || document.deletedAt !== null) {
+      throw new AppError('Document was not found.', 404, {
+        code: 'DOCUMENT_NOT_FOUND',
+      });
+    }
+
+    if (
+      document.storageProvider !== StorageProvider.SUPABASE ||
+      document.storageBucket !== configuredStorageBucket
+    ) {
+      throw new AppError('Document storage configuration is unavailable.', 500, {
+        code: 'DOCUMENT_STORAGE_CONFIGURATION_MISMATCH',
+      });
+    }
+
+    const buffer = await storageService.downloadObject({
+      storageKey: document.storageKey,
+    });
+
+    if (!Buffer.isBuffer(buffer)) {
+      throw new AppError('Failed to download document from private storage', 502, {
+        code: 'STORAGE_DOWNLOAD_FAILED',
+      });
+    }
+
+    const storedSize = document.fileSizeBytes;
+    const sizeMatches =
+      typeof storedSize === 'bigint'
+        ? BigInt(buffer.length) === storedSize
+        : Number.isSafeInteger(storedSize) && buffer.length === storedSize;
+
+    if (!sizeMatches) {
+      throw new AppError('Stored document size does not match its database record.', 502, {
+        code: 'DOCUMENT_SIZE_MISMATCH',
+      });
+    }
+
+    const actualChecksum = crypto.createHash('sha256').update(buffer).digest('hex');
+    const storedChecksum = document.checksumSha256;
+    if (
+      typeof storedChecksum !== 'string' ||
+      !/^[a-f0-9]{64}$/i.test(storedChecksum) ||
+      actualChecksum !== storedChecksum.toLowerCase()
+    ) {
+      throw new AppError('Stored document checksum does not match its database record.', 502, {
+        code: 'DOCUMENT_CHECKSUM_MISMATCH',
+      });
+    }
+
+    return buffer;
+  }
+
+  /**
+   * Delete the storage object for an owned active document, then soft-delete
+   * its database record using a conditional ownership-scoped update.
+   *
+   * @param {Object} params
+   * @param {string} params.userId
+   * @param {string} params.documentId
+   * @returns {Promise<{documentId: string, deleted: true}>}
+   */
+  async function deleteDocument({ userId, documentId }) {
+    const {
+      authenticatedUserId,
+      validatedDocumentId,
+    } = validateDocumentRequestIds(userId, documentId);
+    const document = await findOwnedActiveDocument(authenticatedUserId, validatedDocumentId);
+
+    if (
+      document.storageProvider !== StorageProvider.SUPABASE ||
+      document.storageBucket !== configuredStorageBucket
+    ) {
+      throw new AppError('Document storage configuration is unavailable.', 500, {
+        code: 'DOCUMENT_STORAGE_CONFIGURATION_MISMATCH',
+      });
+    }
+
+    await storageService.deleteObject(document.storageKey);
+
+    const updateResult = await prismaClient.document.updateMany({
+      where: {
+        id: validatedDocumentId,
+        userId: authenticatedUserId,
+        deletedAt: null,
+      },
+      data: {
+        deletedAt: new Date(),
+      },
+    });
+
+    if (updateResult.count !== 1) {
+      throw new AppError('Document was not found.', 404, {
+        code: 'DOCUMENT_NOT_FOUND',
+      });
+    }
+
+    return {
+      documentId: validatedDocumentId,
+      deleted: true,
+    };
+  }
+
   return {
     uploadDocument,
     listDocuments,
+    getDocument,
+    createDocumentDownloadUrl,
+    downloadDocumentForProcessing,
+    deleteDocument,
     toDocumentDto,
   };
 }
@@ -313,3 +533,8 @@ const defaultDocumentService = createDocumentService();
 
 export const uploadDocument = defaultDocumentService.uploadDocument;
 export const listDocuments = defaultDocumentService.listDocuments;
+export const getDocument = defaultDocumentService.getDocument;
+export const createDocumentDownloadUrl = defaultDocumentService.createDocumentDownloadUrl;
+export const downloadDocumentForProcessing =
+  defaultDocumentService.downloadDocumentForProcessing;
+export const deleteDocument = defaultDocumentService.deleteDocument;

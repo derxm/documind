@@ -55,6 +55,7 @@ const envSchema = z.object({
     .trim()
     .min(1, 'SUPABASE_STORAGE_BUCKET is required'),
 
+  DOCUMENT_WORKER_POLL_INTERVAL_MS: z.coerce.number().int().min(250).max(60000).default(5000),
   OPENAI_API_KEY: z.string().optional().default(''),
 }).superRefine((val, ctx) => {
   const cookieSecure =
@@ -100,6 +101,7 @@ export const env = {
   SUPABASE_URL: data.SUPABASE_URL,
   SUPABASE_SERVICE_ROLE_KEY: data.SUPABASE_SERVICE_ROLE_KEY,
   SUPABASE_STORAGE_BUCKET: data.SUPABASE_STORAGE_BUCKET,
+  DOCUMENT_WORKER_POLL_INTERVAL_MS: data.DOCUMENT_WORKER_POLL_INTERVAL_MS,
   OPENAI_API_KEY: data.OPENAI_API_KEY,
 };
 

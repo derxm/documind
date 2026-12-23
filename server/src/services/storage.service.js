@@ -1,6 +1,7 @@
 import { supabase } from '../config/supabase.js';
 import { env } from '../config/env.js';
 import { AppError } from '../utils/AppError.js';
+import { MAX_FILE_SIZE_BYTES } from '../utils/documentValidation.js';
 
 const DEFAULT_SIGNED_URL_TTL_SECONDS = 60;
 const MAX_SIGNED_URL_TTL_SECONDS = 300;
@@ -16,6 +17,37 @@ function isNotFoundStorageError(error) {
   const status = error?.statusCode ?? error?.status;
   const msg = typeof error?.message === 'string' ? error.message.toLowerCase() : '';
   return status === 404 || status === '404' || msg.includes('not found');
+}
+
+function createStorageDeleteError() {
+  return new AppError('Failed to delete document from storage', 502, {
+    code: 'STORAGE_DELETE_FAILED',
+  });
+}
+
+function createStorageDownloadError() {
+  return new AppError('Failed to download document from private storage', 502, {
+    code: 'STORAGE_DOWNLOAD_FAILED',
+  });
+}
+
+async function toNodeBuffer(data) {
+  if (Buffer.isBuffer(data)) {
+    return data;
+  }
+  if (data instanceof Uint8Array) {
+    return Buffer.from(data.buffer, data.byteOffset, data.byteLength);
+  }
+  if (data instanceof ArrayBuffer) {
+    return Buffer.from(data);
+  }
+  if (data && typeof data.arrayBuffer === 'function') {
+    const arrayBuffer = await data.arrayBuffer();
+    if (arrayBuffer instanceof ArrayBuffer) {
+      return Buffer.from(arrayBuffer);
+    }
+  }
+  return null;
 }
 
 /**
@@ -107,6 +139,63 @@ export async function createSignedDownloadUrl(
 }
 
 /**
+ * Download an object from the configured private Supabase Storage bucket.
+ *
+ * Supabase may buffer the object before returning it; the actual Buffer size is
+ * checked here, but this method cannot prevent that initial provider allocation.
+ *
+ * @param {{ storageKey: string }} params
+ * @returns {Promise<Buffer>}
+ */
+export async function downloadObject({ storageKey }) {
+  const safeKey = assertValidStorageKey(storageKey);
+  const bucket = env.SUPABASE_STORAGE_BUCKET;
+
+  let result;
+  try {
+    result = await supabase.storage.from(bucket).download(safeKey);
+  } catch {
+    throw createStorageDownloadError();
+  }
+
+  if (!result || typeof result !== 'object') {
+    throw createStorageDownloadError();
+  }
+
+  if (result.error) {
+    if (isNotFoundStorageError(result.error)) {
+      throw new AppError('Document file was not found in storage', 404, {
+        code: 'STORAGE_OBJECT_NOT_FOUND',
+      });
+    }
+    throw createStorageDownloadError();
+  }
+
+  let buffer;
+  try {
+    buffer = await toNodeBuffer(result.data);
+  } catch {
+    throw createStorageDownloadError();
+  }
+
+  if (!Buffer.isBuffer(buffer)) {
+    throw createStorageDownloadError();
+  }
+  if (buffer.length === 0) {
+    throw new AppError('Downloaded document is empty', 502, {
+      code: 'STORAGE_OBJECT_EMPTY',
+    });
+  }
+  if (buffer.length > MAX_FILE_SIZE_BYTES) {
+    throw new AppError('Downloaded document exceeds the maximum allowed size', 413, {
+      code: 'STORAGE_OBJECT_TOO_LARGE',
+    });
+  }
+
+  return buffer;
+}
+
+/**
  * Delete an object from the configured private Supabase Storage bucket.
  * Treats already-missing objects safely.
  *
@@ -117,15 +206,20 @@ export async function deleteObject(storageKey) {
   const safeKey = assertValidStorageKey(storageKey);
   const bucket = env.SUPABASE_STORAGE_BUCKET;
 
-  const { error } = await supabase.storage.from(bucket).remove([safeKey]);
+  let removalResult;
+  try {
+    removalResult = await supabase.storage.from(bucket).remove([safeKey]);
+  } catch {
+    throw createStorageDeleteError();
+  }
+
+  const { error } = removalResult;
 
   if (error) {
     if (isNotFoundStorageError(error)) {
       return { deleted: true, alreadyMissing: true };
     }
-    throw new AppError('Failed to delete document from storage', 502, {
-      code: 'STORAGE_DELETE_FAILED',
-    });
+    throw createStorageDeleteError();
   }
 
   return { deleted: true, alreadyMissing: false };

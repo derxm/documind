@@ -38,3 +38,7 @@ export const listDocumentsQuerySchema = z
       });
     }
   });
+
+export const documentIdParamsSchema = z.object({
+  id: z.string().uuid('Document ID must be a valid UUID'),
+});

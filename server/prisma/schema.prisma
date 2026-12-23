@@ -124,11 +124,14 @@ model Document {
   fileSizeBytes        BigInt
   checksumSha256       String?
   processingStatus     ProcessingStatus @default(PENDING)
+  processingAttempts   Int              @default(0)
+  processingStartedAt  DateTime?        @db.Timestamptz(6)
   processingError      String?          @db.Text
   pageCount            Int?
   wordCount            Int?
   characterCount       Int?
   extractedTextPreview String?          @db.Text
+  extractedText        String?          @db.Text
   summaryText          String?          @db.Text
   processedAt          DateTime?        @db.Timestamptz(6)
   createdAt            DateTime         @default(now()) @db.Timestamptz(6)
@@ -143,6 +146,7 @@ model Document {
   @@unique([id, userId])
   @@index([userId, deletedAt, createdAt(sort: Desc)])
   @@index([userId, processingStatus, deletedAt])
+  @@index([processingStatus, createdAt])
   @@index([userId, fileExtension, deletedAt])
   @@map("documents")
 }
